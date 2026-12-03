@@ -9,9 +9,14 @@ const app = createApp({
   resolveSession: async () => null,
   reportError: sentry?.captureException,
 });
-const server = app.listen(env.PORT, () =>
-  logger.info({ port: env.PORT }, 'API listening'),
-);
+// Express 5 passes bind errors (EADDRINUSE, EACCES) to this callback.
+const server = app.listen(env.PORT, (error?: Error) => {
+  if (error) {
+    logger.fatal({ err: error, port: env.PORT }, 'API failed to start');
+    process.exit(1);
+  }
+  logger.info({ port: env.PORT }, 'API listening');
+});
 let draining = false;
 function shutdown() {
   if (draining) return;
