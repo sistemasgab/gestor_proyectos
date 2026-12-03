@@ -29,7 +29,7 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 
 - [x] T1 Monorepo scaffold: pnpm workspaces, Turborepo, `packages/config` (tsconfig, ESLint, Prettier), Husky + lint-staged, `.gitignore`, `.nvmrc`. Route: delegated (Codex). Check: `pnpm install && pnpm lint && pnpm typecheck`.
 - [ ] T2 `docker-compose.yml` (Postgres, MinIO, Mailpit) + `.env.example`. Route: inline. Check: `docker compose up -d` healthy (needs Docker).
-- [ ] T3 `packages/shared` (Zod schemas, error shape, constants) + `packages/db` (Prisma: `url`=pooled, `directUrl`=direct; Better Auth tables + rate limit table). Route: delegated. Check: `prisma validate`, unit tests.
+- [x] T3 `packages/shared` (Zod schemas, error shape, constants) + `packages/db` (Prisma: `url`=pooled, `directUrl`=direct; Better Auth tables + rate limit table). Route: delegated. Check: `prisma validate`, unit tests.
 - [ ] T4 `apps/api` skeleton: Express, pino (redaction), Sentry init, stable error shape, `/health`, `/v1/me`, OpenAPI stub. Route: delegated. Check: Vitest + Supertest.
 - [ ] T5 `EmailSender` port with `resend` and `smtp` adapters selected by `EMAIL_TRANSPORT`. Route: delegated. Check: unit tests (fake transport).
 - [ ] T6 Better Auth: emailAndPassword (`disableSignUp`), `admin`, `emailOTP` (changeEmail, expiresIn, allowedAttempts), DB rate limit + custom rules, `revokeSessionsOnPasswordReset`, admin seed. Route: delegated. Check: Supertest auth suite against Postgres + Mailpit.
@@ -50,6 +50,12 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 
 - 2026-12-03: `main` created at `b11cff3` (it never existed: repo was unborn) and pushed to `origin` (`github.com/sistemasgab/gestor_proyectos`). Feature branches are not pushed yet.
 
+- 2026-12-03: S1 merged into `feat/fase-0-cimiento` (`ad1d01e`, `--no-ff`). S2 = T3 on `feat/fase-0-t3-shared-db`.
+- 2026-12-03: T3 done by Codex (reported `partial`: fresh install blocked by pnpm build approval). Parent fix: `pnpm approve-builds prisma @prisma/engines` → `allowBuilds` in `pnpm-workspace.yaml`. Commit `878e9fc` (20 files, +2266/−41 incl. lockfile). Checks (parent re-run): `pnpm install --frozen-lockfile` 0, lint 0, typecheck 0, test 0 (shared 7/7), build 0, format:check 0, `prisma validate` OK. RED observed by Codex (shared tests failed before `src/index.ts` existed), then GREEN.
+- T3 decisions: Prisma 7.10.1 pinned (npm `latest` is 8.0.0-rc; Better Auth adapter does not support Prisma 8 yet). Runtime client uses `@prisma/adapter-pg` on pooled `DATABASE_URL`; migrate CLI reads `DIRECT_URL` from `packages/db/prisma7.config.ts` (CLI confirmed "Loaded Prisma config from prisma7.config.ts"). Schema: `User`, `Session`, `Account`, `Verification`, `RateLimit` only. Zod 4.6.7. Node floor `>=22.22.1` (closes T1 R3-001); Turbo `globalDependencies` on root configs (closes T1 R3-002).
+- T3 review: risk `medium`, consent granted, lens reliability, approved and acknowledged (lineage `review-9cef25509196b5a6`). Boundary advances to `878e9fc`. Findings (non-blocking): R3-001 config file discovery — already disproven by CLI output; R3-002 `getPrismaClient` has no tests → add unit tests (missing/empty `DATABASE_URL` throws, singleton reuse) in T4.
+- Gotcha for T6: Better Auth `admin` plugin default role is `user`; configure `defaultRole: "member"`.
+
 ## Next step
 
-Merge slice S1 (`feat/fase-0-t1-monorepo`) into `feat/fase-0-cimiento` (user decision), then T3 (shared + db) with R3-001/R3-002 follow-ups.
+Merge S2 into `feat/fase-0-cimiento` (user decision), then T4 (API skeleton) + `getPrismaClient` tests. T2 still needs Docker.

@@ -7,3 +7,4 @@ PLAN.md
 odd/
 .atl/
 .husky/_/
+packages/db/src/generated/
