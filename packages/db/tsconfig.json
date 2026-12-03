@@ -1,4 +1,4 @@
 {
   "extends": "@gab/config/tsconfig.node.json",
-  "include": ["src", "prisma7.config.ts"]
+  "include": ["src", "prisma7.config.ts", "test"]
 }

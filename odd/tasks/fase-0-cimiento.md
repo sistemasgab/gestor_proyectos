@@ -30,7 +30,7 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - [x] T1 Monorepo scaffold: pnpm workspaces, Turborepo, `packages/config` (tsconfig, ESLint, Prettier), Husky + lint-staged, `.gitignore`, `.nvmrc`. Route: delegated (Codex). Check: `pnpm install && pnpm lint && pnpm typecheck`.
 - [ ] T2 `docker-compose.yml` (Postgres, MinIO, Mailpit) + `.env.example`. Route: inline. Check: `docker compose up -d` healthy (needs Docker).
 - [x] T3 `packages/shared` (Zod schemas, error shape, constants) + `packages/db` (Prisma: `url`=pooled, `directUrl`=direct; Better Auth tables + rate limit table). Route: delegated. Check: `prisma validate`, unit tests.
-- [ ] T4 `apps/api` skeleton: Express, pino (redaction), Sentry init, stable error shape, `/health`, `/v1/me`, OpenAPI stub. Route: delegated. Check: Vitest + Supertest.
+- [x] T4 `apps/api` skeleton: Express, pino (redaction), Sentry init, stable error shape, `/health`, `/v1/me`, OpenAPI stub. Route: delegated. Check: Vitest + Supertest.
 - [ ] T5 `EmailSender` port with `resend` and `smtp` adapters selected by `EMAIL_TRANSPORT`. Route: delegated. Check: unit tests (fake transport).
 - [ ] T6 Better Auth: emailAndPassword (`disableSignUp`), `admin`, `emailOTP` (changeEmail, expiresIn, allowedAttempts), DB rate limit + custom rules, `revokeSessionsOnPasswordReset`, admin seed. Route: delegated. Check: Supertest auth suite against Postgres + Mailpit.
 - [ ] T7 `POST /v1/admin/users/:userId/reset-link` + contract test (generate with custom endpoint, redeem with native `resetPassword`). Route: delegated. Check: integration test.
@@ -56,6 +56,11 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - T3 review: risk `medium`, consent granted, lens reliability, approved and acknowledged (lineage `review-9cef25509196b5a6`). Boundary advances to `878e9fc`. Findings (non-blocking): R3-001 config file discovery — already disproven by CLI output; R3-002 `getPrismaClient` has no tests → add unit tests (missing/empty `DATABASE_URL` throws, singleton reuse) in T4.
 - Gotcha for T6: Better Auth `admin` plugin default role is `user`; configure `defaultRole: "member"`.
 
+- 2026-12-03: S2 merged into `feat/fase-0-cimiento` (`a52a467`). S3 = T4 on `feat/fase-0-t4-api`.
+- 2026-12-03: T4 done by Codex (`done`). Commit `51b5236` (19 files). Express 5.3.0, Sentry 11.23.0 (instrument before dynamic import of Express), pino logs route templates (never raw URLs), OpenAPI via Zod 4 `z.toJSONSchema`, `DATABASE_URL` optional for now, `esbuild` build approved (tsx). Parent checks: frozen install 0, lint 0, typecheck 0, test 0 (23: api 12, db 4, shared 7), build 0, format 0; smoke: `/health` 200 + `x-request-id` echo, `/v1/me` 401, unknown 404, SIGTERM exit 0. Closes T3 R3-002 (`getPrismaClient` tests).
+- T4 review: risk `high` (auth seam), consent granted, 4 lenses. `correction_required` on R3-001/R4-listen-error (CRITICAL): `app.listen` callback ignored bind errors → logged "API listening" and exited 0 on EADDRINUSE. RED reproduced (occupied port → exit 0); fix `7c2a170` logs fatal + exit 1; GREEN: occupied port exit 1, free port `/health` 200. Targeted validation approved; acknowledged (lineage `review-9b9b05fcc0d6ca7f`). Boundary advances to `7c2a170`.
+- T4 follow-ups (non-blocking) → fold into T6 (next API-touching task): R3-004/R4-unlogged-500 log 5xx causes even without Sentry; R3-003/R4-session-zod-400 malformed session user must be 500, not 400; R3-002/R4-bodyparser-500 map all 4xx body-parser errors by status; R1-001 validate/limit `x-request-id` (e.g. ≤128 chars, safe charset) else generate; R2-001 single source for sensitive key list in `logging.ts`; R2-002 name shutdown timeouts.
+
 ## Next step
 
-Merge S2 into `feat/fase-0-cimiento` (user decision), then T4 (API skeleton) + `getPrismaClient` tests. T2 still needs Docker.
+Merge S3 into `feat/fase-0-cimiento` (user decision), then T5 (EmailSender port). T2 still needs Docker.
