@@ -45,7 +45,9 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - 2026-12-03: Chain strategy `feature-branch-chain`. Base commit `b11cff3` on `feat/fase-0-cimiento`.
 - 2026-12-03: T1 done by Codex (`codex exec`, workspace-write + network). Commit `f6ddf29` on `feat/fase-0-t1-monorepo` (20 files, +1788 incl. lockfile). Checks (parent re-run): `pnpm install --frozen-lockfile` 0, `pnpm lint` 0, `pnpm typecheck` 0, `pnpm format:check` 0; Husky pre-commit ran lint-staged OK. Note: Codex `-o` result file was not written; verification done by parent.
 - 2026-12-03: RDD assess on `b11cff3..f6ddf29`: risk `high`, review_due `high_risk`. Native review preflight blocked at `intended_untracked_selection_required` (untracked `.atl/`); selection JSON schema undocumented → review status: pending/blocked.
+- 2026-12-03: User added `/.atl` to `.gitignore` (commit `e268fb2`); tracker commit `284a5e8`. Re-assess `b11cff3..284a5e8`: risk `medium`, `slice_budget_reached`. Consent: granted. Lens: reliability. Outcome: approved and acknowledged (lineage `review-d670c0ab969bea0e`). Reviewed boundary advances to `284a5e8`.
+- Follow-ups (non-blocking, from review): R3-001 Node floor `>=22` / `.nvmrc` `22` is wider than lint-staged 17 needs (>=22.22.1, unverified) → pin `engines.node` and `.nvmrc` to `22.22.1`+. R3-002 Turbo `lint` cache may not invalidate when root `eslint.config.js` changes → add it to `globalDependencies`. Fold both into T3.
 
 ## Next step
 
-Resolve `.atl/` untracked handling to unblock the T1 review, then T3 (shared + db).
+Merge slice S1 (`feat/fase-0-t1-monorepo`) into `feat/fase-0-cimiento` (user decision), then T3 (shared + db) with R3-001/R3-002 follow-ups.
