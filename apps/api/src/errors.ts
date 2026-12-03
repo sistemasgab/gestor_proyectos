@@ -1,0 +1,45 @@
+import type { ApiError, ErrorCode } from '@gab/shared';
+import type { ErrorRequestHandler } from 'express';
+import { ZodError } from 'zod';
+
+export class AppError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    readonly status: number,
+    message: string,
+    readonly details?: ApiError['details'],
+  ) {
+    super(message);
+  }
+}
+function classify(error: unknown): AppError {
+  if (error instanceof AppError) return error;
+  if (error instanceof ZodError)
+    return new AppError(
+      'VALIDATION_ERROR',
+      400,
+      'Validation failed',
+      error.issues.map(({ path, code, message }) => ({
+        path: path.map(String),
+        code,
+        message,
+      })),
+    );
+  if (error && typeof error === 'object' && 'type' in error) {
+    if (error.type === 'entity.parse.failed')
+      return new AppError('VALIDATION_ERROR', 400, 'Malformed JSON');
+    if (error.type === 'entity.too.large')
+      return new AppError('VALIDATION_ERROR', 413, 'Request body too large');
+  }
+  return new AppError('INTERNAL_ERROR', 500, 'Internal server error');
+}
+export function errorHandler(
+  report?: (error: unknown) => void,
+): ErrorRequestHandler {
+  return (error: unknown, _req, res, next) => {
+    const { code, status, message, details } = classify(error);
+    if (status >= 500) report?.(error);
+    if (res.headersSent) return next(error);
+    res.status(status).json({ code, message, details } satisfies ApiError);
+  };
+}
