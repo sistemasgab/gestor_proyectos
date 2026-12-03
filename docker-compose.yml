@@ -1,0 +1,37 @@
+# Local infrastructure for development and integration tests.
+# Host ports avoid the defaults (5432/5433) so they do not clash with other local Postgres servers.
+# S3-compatible storage (R2 stand-in) is intentionally absent: the MinIO community image is no
+# longer published; the replacement is decided in Phase 1, when file uploads are implemented.
+name: gab
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gab
+      POSTGRES_PASSWORD: gab
+      POSTGRES_DB: gab
+    ports:
+      - '55433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U gab -d gab']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - '1025:1025' # SMTP
+      - '8025:8025' # Web UI and REST API
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
