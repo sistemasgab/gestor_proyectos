@@ -1,0 +1,47 @@
+# Feature: Phase 0 — Technical foundation
+
+Locator: `odd/tasks/fase-0-cimiento.md` · Engram mirror: `odd/fase-0-cimiento/tasks`
+Source of truth for scope: `PLAN.md` §14 "Fase 0" (plus §4, §6, §7, §11, §12, §13).
+
+## Objective
+
+Monorepo + API with Better Auth + empty authenticated web app + CI, deployable to the demo environment.
+
+## Done when (from PLAN.md)
+
+On the demo: an admin creates a user, shares the set-password link, the user signs in to an empty authenticated screen and confirms their email with an OTP; banning them kills the session. CI is green.
+
+## Constraints
+
+- Stack and decisions fixed in PLAN.md §2. Artifacts in English.
+- No real email from local/CI (Mailpit only). No secrets in the repo.
+- Docker is NOT available in this WSL distro yet (needs Docker Desktop WSL integration) — blocks T2 verification and any test needing Postgres/Mailpit.
+- External consoles (Vercel, Railway, Supabase, R2, Resend DNS, Sentry, GitHub repo) are human-owned (T10).
+
+## Delivery
+
+- Forecast: ~3,500 authored changed lines (well over the ~400 budget) → chain strategy required before first source commit.
+- Strategy: `ask-on-risk` · chain strategy: `feature-branch-chain` (user, 2026-12-03). Slices merge into `feat/fase-0-cimiento`; one final merge to `main`.
+- Slice boundaries: S1 = T1 (branch `feat/fase-0-t1-monorepo`).
+- Writer: Codex CLI (`codex exec`) as bounded writer per task when suitable; Claude orchestrates and verifies.
+
+## Tasks
+
+- [ ] T1 Monorepo scaffold: pnpm workspaces, Turborepo, `packages/config` (tsconfig, ESLint, Prettier), Husky + lint-staged, `.gitignore`, `.nvmrc`. Route: delegated (Codex). Check: `pnpm install && pnpm lint && pnpm typecheck`.
+- [ ] T2 `docker-compose.yml` (Postgres, MinIO, Mailpit) + `.env.example`. Route: inline. Check: `docker compose up -d` healthy (needs Docker).
+- [ ] T3 `packages/shared` (Zod schemas, error shape, constants) + `packages/db` (Prisma: `url`=pooled, `directUrl`=direct; Better Auth tables + rate limit table). Route: delegated. Check: `prisma validate`, unit tests.
+- [ ] T4 `apps/api` skeleton: Express, pino (redaction), Sentry init, stable error shape, `/health`, `/v1/me`, OpenAPI stub. Route: delegated. Check: Vitest + Supertest.
+- [ ] T5 `EmailSender` port with `resend` and `smtp` adapters selected by `EMAIL_TRANSPORT`. Route: delegated. Check: unit tests (fake transport).
+- [ ] T6 Better Auth: emailAndPassword (`disableSignUp`), `admin`, `emailOTP` (changeEmail, expiresIn, allowedAttempts), DB rate limit + custom rules, `revokeSessionsOnPasswordReset`, admin seed. Route: delegated. Check: Supertest auth suite against Postgres + Mailpit.
+- [ ] T7 `POST /v1/admin/users/:userId/reset-link` + contract test (generate with custom endpoint, redeem with native `resetPassword`). Route: delegated. Check: integration test.
+- [ ] T8 `apps/web` skeleton: Vite, Tailwind, shadcn/ui, TanStack Router/Query, login, set-password, OTP verify, empty authenticated home, admin users screen; `vercel.json` rewrite `/api/*`. Route: delegated. Check: Vitest + RTL + MSW, build.
+- [ ] T9 GitHub Actions CI: install, lint, format, typecheck, tests (Postgres + Mailpit services), build web/api. Route: delegated. Check: workflow lint / first run.
+- [ ] T10 External setup (human): Supabase demo project, Railway Pro service, Vercel project, R2 demo bucket + CORS, Resend domain (DKIM + SPF/MX on `send`), Sentry projects, GitHub remote, secrets. Smoke test: real email from Railway.
+
+## Progress
+
+- 2026-12-03: PLAN.md analyzed, feature document created. Repo has no commits yet; on `main` (branch before first commit).
+
+## Next step
+
+Decide chain strategy, then T1 on branch `feat/fase-0-cimiento`.
