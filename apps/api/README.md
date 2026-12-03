@@ -13,6 +13,11 @@ is connected. The contract is available at `GET /v1/openapi.json`.
 | `TRUSTED_ORIGINS` | Comma-separated exact HTTP(S) origins, without trailing slashes. Empty by default (no cross-origin browser access).                                      |
 | `SENTRY_DSN`      | Optional. Enables error reporting and 10% trace sampling.                                                                                                |
 | `DATABASE_URL`    | Optional pooled PostgreSQL URL. Neither health nor the placeholder session resolver queries a database. Require it when wiring database-backed sessions. |
+| `EMAIL_TRANSPORT` | Optional until auth uses email. Set `smtp` for local/CI Mailpit or `resend` for demo/production. Resend is rejected at startup in test mode.             |
+| `EMAIL_FROM`      | Bare sender address; defaults to `no-reply@agricolagab.com`.                                                                                             |
+| `RESEND_API_KEY`  | Required at startup when transport is `resend`.                                                                                                          |
+| `SMTP_HOST`       | Required when transport is `smtp` (e.g. `localhost` or the CI Mailpit service name). SMTP uses neither authentication nor TLS.                           |
+| `SMTP_PORT`       | Required when transport is `smtp` (usually `1025` for Mailpit).                                                                                          |
 
 Package scripts: `dev` (tsx watch), `build` (TypeScript to dist), `start`
 (Node), `test` (Vitest and Supertest), `lint`, and `typecheck`.
