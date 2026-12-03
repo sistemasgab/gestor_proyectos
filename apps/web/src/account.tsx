@@ -53,7 +53,7 @@ export function Forgot() {
           keys={['email']}
           submit="Solicitar enlace"
           onSubmit={async ({ email }) => {
-            await auth.requestPasswordReset({ email });
+            await unwrap(auth.requestPasswordReset({ email }), false);
             setSent(true);
           }}
         />

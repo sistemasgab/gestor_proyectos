@@ -4,6 +4,8 @@ import type { ResetLinkResponse } from '@gab/shared';
 import { auth, describe, issueLink, session, unwrap } from './api';
 import { Form, Notice, useFreshAction } from './forms';
 
+const PAGE_SIZE = 25;
+
 function Dialog({
   title,
   close,
@@ -33,13 +35,18 @@ function Dialog({
 export function Users() {
   const { data: me } = useSuspenseQuery(session);
   const fresh = useFreshAction(me.email);
-  const [offset, page] = useState(0);
+  const [offset, setOffset] = useState(0);
   const list = useQuery({
     queryKey: ['users', offset],
     queryFn: () =>
       unwrap(
         auth.admin.listUsers({
-          query: { limit: 25, offset, sortBy: 'email', sortDirection: 'asc' },
+          query: {
+            limit: PAGE_SIZE,
+            offset,
+            sortBy: 'email',
+            sortDirection: 'asc',
+          },
         }),
       ),
   });
@@ -139,10 +146,14 @@ export function Users() {
           </ul>
         )}
         {offset > 0 && (
-          <button onClick={() => page(offset - 25)}>Anterior</button>
+          <button onClick={() => setOffset(offset - PAGE_SIZE)}>
+            Anterior
+          </button>
         )}
-        {offset + 25 < (list.data?.total ?? 0) && (
-          <button onClick={() => page(offset + 25)}>Siguiente</button>
+        {offset + PAGE_SIZE < (list.data?.total ?? 0) && (
+          <button onClick={() => setOffset(offset + PAGE_SIZE)}>
+            Siguiente
+          </button>
         )}
       </section>
       {confirm && (

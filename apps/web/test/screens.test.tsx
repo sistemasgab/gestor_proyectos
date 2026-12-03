@@ -98,13 +98,15 @@ it('redirects members away from administration', async () => {
   expect(screen.queryByText('Crear usuario')).toBeNull();
 });
 it.each([200, 400])('handles password redemption %s', async (status) => {
+  const bodies: unknown[] = [];
   server.use(
-    http.post('*/api/auth/reset-password', () =>
-      HttpResponse.json(
+    http.post('*/api/auth/reset-password', async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(
         status === 200 ? { status: true } : { code: 'INVALID_TOKEN' },
         { status },
-      ),
-    ),
+      );
+    }),
   );
   open('/reset-password?token=test');
   await fill('Nueva contraseña', 'test-password-123');
@@ -113,6 +115,7 @@ it.each([200, 400])('handles password redemption %s', async (status) => {
   await screen.findByText(
     status === 200 ? /Contraseña actualizada/ : /enlace no es válido/,
   );
+  expect(bodies).toEqual([{ token: 'test', newPassword: 'test-password-123' }]);
 });
 it.each(['INVALID_OTP', 'OTP_EXPIRED'])(
   'explains %s and allows resending',
@@ -169,7 +172,8 @@ it('re-authenticates and retries issuance without caching the URL', async () => 
   expect(client.getMutationCache().getAll()).toHaveLength(0);
   expect(issued).toBe(2);
 });
-it('redirects after a revoked session on a protected request', async () => {
+it('dispatches session-ended once and redirects for a protected 401', async () => {
+  const dispatch = vi.spyOn(window, 'dispatchEvent');
   server.use(
     session('admin'),
     http.get('*/api/auth/admin/list-users', () =>
@@ -178,6 +182,9 @@ it('redirects after a revoked session on a protected request', async () => {
   );
   open('/admin/users');
   await screen.findByRole('heading', { name: 'Iniciar sesión' });
+  expect(
+    dispatch.mock.calls.filter(([e]) => e.type === 'session-ended'),
+  ).toHaveLength(1);
 });
 it('retries an email change after confirming identity', async () => {
   const newEmail = 'new@example.org';
@@ -205,8 +212,8 @@ it('retries an email change after confirming identity', async () => {
   await screen.findByText('Hola, Alicia');
   expect(calls).toBe(2);
 });
-it.each([200, 400])(
-  'shows neutral reset confirmation for response %i',
+it.each([200, 400, 429, 500])(
+  'shows neutral reset confirmation only on success: %i',
   async (status) => {
     server.use(
       http.post('*/api/auth/request-password-reset', () =>
@@ -216,7 +223,13 @@ it.each([200, 400])(
     open('/forgot-password');
     await fill('Correo electrónico', user.email);
     await click('Solicitar enlace');
-    await screen.findByText(/Si hay una cuenta asociada/);
+    if (status === 200) await screen.findByText(/Si hay una cuenta asociada/);
+    else {
+      expect((await screen.findByRole('alert')).textContent).toMatch(
+        status === 429 ? /Demasiados intentos/ : /No se pudo completar/,
+      );
+      expect(screen.queryByText(/Si hay una cuenta asociada/)).toBeNull();
+    }
   },
 );
 it('provisions with name and email only and confirms both access changes', async () => {
@@ -259,4 +272,92 @@ it('provisions with name and email only and confirms both access changes', async
   await click('Confirmar');
   await screen.findByRole('button', { name: 'Bloquear' });
   expect(banned).toBe(false);
+});
+
+it.each([
+  ['short', 'short', 'Nueva contraseña'],
+  ['test-password-123', 'different-password', 'Confirmar contraseña'],
+])('blocks invalid password pair (%s)', async (password, confirm, invalid) => {
+  const submit = vi.fn(() => HttpResponse.json({}));
+  server.use(http.post('*/api/auth/reset-password', submit));
+  open('/reset-password?token=test');
+  await fill('Nueva contraseña', password);
+  await fill('Confirmar contraseña', confirm);
+  await click('Guardar contraseña');
+  await waitFor(() =>
+    expect(screen.getByLabelText(invalid).getAttribute('aria-invalid')).toBe(
+      'true',
+    ),
+  );
+  expect(submit).not.toHaveBeenCalled();
+});
+it('blocks a malformed OTP', async () => {
+  const verify = vi.fn(() => HttpResponse.json({}));
+  server.use(
+    session(),
+    http.post('*/api/auth/email-otp/send-verification-otp', () =>
+      HttpResponse.json({ success: true }),
+    ),
+    http.post('*/api/auth/email-otp/verify-email', verify),
+  );
+  open('/verify-email');
+  await click('Enviar código');
+  await fill('Código de seis dígitos', '12345x');
+  await click('Confirmar código');
+  await screen.findByText('Introduzca seis dígitos.');
+  expect(verify).not.toHaveBeenCalled();
+});
+it('shows the rate limit for an HTML reset-link response', async () => {
+  server.use(
+    session('admin'),
+    http.get('*/api/auth/admin/list-users', () =>
+      HttpResponse.json({ users: [user], total: 1 }),
+    ),
+    http.post('*/v1/admin/users/alice/reset-link', () =>
+      HttpResponse.html('<h1>Too many requests</h1>', { status: 429 }),
+    ),
+  );
+  open('/admin/users');
+  await click('Generar enlace para definir contraseña');
+  expect((await screen.findByRole('alert')).textContent).toMatch(
+    /Demasiados intentos/,
+  );
+});
+it('does not re-dispatch a protected failure when the query cache observes it', async () => {
+  const { unwrap } = await import('../src/api');
+  const { client } = createApp(createMemoryHistory({ initialEntries: ['/'] }));
+  const dispatch = vi.spyOn(window, 'dispatchEvent');
+  await expect(
+    client.fetchQuery({
+      queryKey: ['protected'],
+      queryFn: () =>
+        unwrap(Promise.resolve({ data: null, error: { status: 401 } })),
+    }),
+  ).rejects.toMatchObject({ status: 401 });
+  expect(
+    dispatch.mock.calls.filter(([event]) => event.type === 'session-ended'),
+  ).toHaveLength(1);
+});
+
+it('reports a protected route load error without exposing it in the fallback', async () => {
+  const captureException = vi.fn();
+  vi.doMock('@sentry/react', () => ({ init: vi.fn(), captureException }));
+  try {
+    const { startTelemetry } = await import('../src/telemetry');
+    startTelemetry('https://public@example.org/1');
+    server.use(
+      http.get('*/api/auth/get-session', () =>
+        HttpResponse.json({ code: 'INTERNAL' }, { status: 500 }),
+      ),
+    );
+    open('/');
+    await screen.findByRole('heading', { name: 'No se pudo cargar la página' });
+    await waitFor(() =>
+      expect(captureException).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 500 }),
+      ),
+    );
+  } finally {
+    vi.doUnmock('@sentry/react');
+  }
 });

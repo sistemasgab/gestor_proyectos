@@ -14,6 +14,16 @@ export class Failure extends Error {
     super('Request failed');
   }
 }
+// The API layer owns session expiry for queries and imperative calls alike.
+function requestFailure(
+  status: number,
+  code?: string,
+  protectedRequest = true,
+) {
+  if (protectedRequest && status === 401)
+    window.dispatchEvent(new Event('session-ended'));
+  return new Failure(status, code);
+}
 export async function unwrap<T>(
   result: PromiseLike<{
     data: T | null;
@@ -22,19 +32,14 @@ export async function unwrap<T>(
   protectedRequest = true,
 ) {
   const { data, error } = await result;
-  if (error) {
-    const failure = new Failure(error.status, error.code);
-    if (protectedRequest && error.status === 401)
-      window.dispatchEvent(new Event('session-ended'));
-    throw failure;
-  }
+  if (error) throw requestFailure(error.status, error.code, protectedRequest);
   return data;
 }
 export const session = queryOptions({
   queryKey: ['session'],
   queryFn: async () => {
-    const data = await unwrap(auth.getSession(), false);
-    if (!data || data.user.banned) throw new Failure(401);
+    const data = await unwrap(auth.getSession());
+    if (!data || data.user.banned) throw requestFailure(401);
     return data.user;
   },
   retry: false,
@@ -44,8 +49,13 @@ export async function issueLink(id: string) {
     '/v1/admin/users/' + encodeURIComponent(id) + '/reset-link',
     { method: 'POST', credentials: 'include', cache: 'no-store' },
   );
-  if (res.status === 401) window.dispatchEvent(new Event('session-ended'));
-  if (!res.ok) throw new Failure(res.status, (await res.json()).code);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw requestFailure(
+      res.status,
+      typeof body?.code === 'string' ? body.code : undefined,
+    );
+  }
   return resetLinkResponseSchema.parse(await res.json());
 }
 export function describe(error: unknown, fallback: string) {

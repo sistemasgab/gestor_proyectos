@@ -8,11 +8,12 @@ import {
   useRouter,
   type RouterHistory,
 } from '@tanstack/react-router';
-import { QueryCache, QueryClient, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { auth, Failure, session, unwrap } from './api';
 import { Login, Forgot, Reset, Home, EmailFlow } from './account';
 import { Users } from './admin';
+import { reportError } from './telemetry';
 import { Form } from './forms';
 
 function Layout() {
@@ -132,12 +133,6 @@ const tree = root.addChildren([
 ]);
 export function createApp(history?: RouterHistory) {
   const client = new QueryClient({
-    queryCache: new QueryCache({
-      onError: (e) => {
-        if (e instanceof Failure && e.status === 401)
-          window.dispatchEvent(new Event('session-ended'));
-      },
-    }),
     defaultOptions: { queries: { retry: false } },
   });
   const router = createRouter({
@@ -145,6 +140,7 @@ export function createApp(history?: RouterHistory) {
     context: { client },
     history,
     defaultPendingComponent: () => <p role="status">Cargando…</p>,
+    defaultOnCatch: reportError,
     defaultErrorComponent: () => (
       <>
         <h1>No se pudo cargar la página</h1>
