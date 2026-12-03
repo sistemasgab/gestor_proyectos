@@ -57,6 +57,20 @@
         "SMTP_PORT",
         "RESEND_API_KEY"
       ]
+    },
+    "@gab/web#test": {
+      "dependsOn": ["^build"]
+    },
+    "@gab/web#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "env": ["VITE_SENTRY_DSN"]
+    },
+    "@gab/web#dev": {
+      "dependsOn": ["^build"],
+      "persistent": true,
+      "cache": false,
+      "passThroughEnv": ["VITE_API_PROXY_TARGET", "VITE_SENTRY_DSN"]
     }
   },
   "globalDependencies": [

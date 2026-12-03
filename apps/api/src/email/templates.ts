@@ -21,9 +21,9 @@ export function passwordResetEmail({
     throw new Error('Expected an HTTP(S) reset URL');
   return {
     tag: 'password-reset',
-    subject: 'Reset your password',
-    text: `Reset your password: ${url}\nThis link expires in ${expiresInMinutes} minutes.`,
-    html: `<p><a href="${escapeHtml(url)}">Reset your password</a></p><p>This link expires in ${escapeHtml(expiresInMinutes)} minutes.</p>`,
+    subject: 'Restablezca su contraseña',
+    text: `Restablezca su contraseña: ${url}\nEl enlace vence en ${expiresInMinutes} minutos.`,
+    html: `<p><a href="${escapeHtml(url)}">Restablezca su contraseña</a></p><p>El enlace vence en ${escapeHtml(expiresInMinutes)} minutos.</p>`,
   };
 }
 
@@ -33,12 +33,16 @@ function otpEmail(
   subject: string,
   { otp, expiresInMinutes }: OtpInput,
 ): Content {
-  const text = `Your code is ${otp}. It expires in ${expiresInMinutes} minutes.`;
+  const text = `Su código es ${otp}. Vence en ${expiresInMinutes} minutos.`;
   return { tag, subject, text, html: `<p>${escapeHtml(text)}</p>` };
 }
 export function verificationOtpEmail(input: OtpInput) {
-  return otpEmail('verification-otp', 'Verify your email address', input);
+  return otpEmail('verification-otp', 'Verifique su correo electrónico', input);
 }
 export function changeEmailOtpEmail(input: OtpInput) {
-  return otpEmail('change-email-otp', 'Confirm your new email address', input);
+  return otpEmail(
+    'change-email-otp',
+    'Confirme su nuevo correo electrónico',
+    input,
+  );
 }

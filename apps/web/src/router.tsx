@@ -1,0 +1,157 @@
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  Link,
+  Outlet,
+  redirect,
+  useRouter,
+  type RouterHistory,
+} from '@tanstack/react-router';
+import { QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { auth, Failure, session, unwrap } from './api';
+import { Login, Forgot, Reset, Home, EmailFlow } from './account';
+import { Users } from './admin';
+import { reportError } from './telemetry';
+import { Form } from './forms';
+
+function Layout() {
+  const router = useRouter();
+  const client = useQueryClient();
+  useEffect(() => {
+    const expire = () => {
+      client.clear();
+      void router.navigate({ to: '/login', replace: true });
+    };
+    window.addEventListener('session-ended', expire);
+    return () => window.removeEventListener('session-ended', expire);
+  }, [router, client]);
+  return (
+    <>
+      <header>
+        <b>GAB</b>
+        <span>Gestor de proyectos</span>
+      </header>
+      <main>
+        <Outlet />
+      </main>
+    </>
+  );
+}
+function Shell() {
+  const { user } = secured.useRouteContext();
+  const client = useQueryClient();
+  const router = useRouter();
+  return (
+    <>
+      <nav aria-label="Navegación principal">
+        <Link to="/">Inicio</Link>
+        <Link to="/settings/email">Mi correo</Link>
+        {user.role === 'admin' && <Link to="/admin/users">Usuarios</Link>}
+        <Form
+          keys={[]}
+          submit="Cerrar sesión"
+          onSubmit={async () => {
+            await unwrap(auth.signOut());
+            client.clear();
+            await router.navigate({ to: '/login', replace: true });
+          }}
+        />
+      </nav>
+      <Outlet />
+    </>
+  );
+}
+const root = createRootRouteWithContext<{ client: QueryClient }>()({
+  component: Layout,
+  notFoundComponent: () => (
+    <>
+      <h1>Página no encontrada</h1>
+      <Link to="/">Volver al inicio</Link>
+    </>
+  ),
+});
+const secured = createRoute({
+  getParentRoute: () => root,
+  id: 'secured',
+  component: Shell,
+  beforeLoad: async ({ context }) => {
+    try {
+      return { user: await context.client.fetchQuery(session) };
+    } catch (e) {
+      if (e instanceof Failure && e.status === 401)
+        throw redirect({ to: '/login', replace: true });
+      throw e;
+    }
+  },
+});
+const login = createRoute({
+  getParentRoute: () => root,
+  path: 'login',
+  component: Login,
+  validateSearch: (v: Record<string, unknown>): { reset?: boolean } =>
+    v.reset === true ? { reset: true } : {},
+});
+const reset = createRoute({
+  getParentRoute: () => root,
+  path: 'reset-password',
+  component: Reset,
+  validateSearch: (v: Record<string, unknown>): { token?: string } =>
+    typeof v.token === 'string' ? { token: v.token } : {},
+});
+const tree = root.addChildren([
+  login,
+  reset,
+  createRoute({
+    getParentRoute: () => root,
+    path: 'forgot-password',
+    component: Forgot,
+  }),
+  secured.addChildren([
+    createRoute({ getParentRoute: () => secured, path: '/', component: Home }),
+    createRoute({
+      getParentRoute: () => secured,
+      path: 'verify-email',
+      component: EmailFlow,
+    }),
+    createRoute({
+      getParentRoute: () => secured,
+      path: 'settings/email',
+      component: () => <EmailFlow change />,
+    }),
+    createRoute({
+      getParentRoute: () => secured,
+      path: 'admin/users',
+      component: Users,
+      beforeLoad: ({ context }) => {
+        if (context.user.role !== 'admin')
+          throw redirect({ to: '/', replace: true });
+      },
+    }),
+  ]),
+]);
+export function createApp(history?: RouterHistory) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const router = createRouter({
+    routeTree: tree,
+    context: { client },
+    history,
+    defaultPendingComponent: () => <p role="status">Cargando…</p>,
+    defaultOnCatch: reportError,
+    defaultErrorComponent: () => (
+      <>
+        <h1>No se pudo cargar la página</h1>
+        <a href="/">Volver a intentar</a>
+      </>
+    ),
+  });
+  return { client, router };
+}
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: ReturnType<typeof createApp>['router'];
+  }
+}

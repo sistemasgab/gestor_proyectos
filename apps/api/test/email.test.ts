@@ -143,6 +143,7 @@ it.each([verificationOtpEmail, changeEmailOtpEmail])(
 it('escapes the reset URL in the HTML link but not in plain text', () => {
   expect(reset.html).toContain('href="' + url.replace('&', '&amp;') + '"');
   expect(reset.text).toContain(url);
+  expect(reset.subject).toBe('Restablezca su contraseña');
 });
 it('records undelivered test messages in the fake outbox', async () => {
   const fake = new FakeEmailSender();
