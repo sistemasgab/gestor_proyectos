@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": ">=22.22.1"
+    "node": ">=22.22.2"
   },
   "scripts": {
     "dev": "turbo run dev",
