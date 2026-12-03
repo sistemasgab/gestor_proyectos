@@ -31,7 +31,7 @@
     "@gab/api#test": {
       "dependsOn": ["^build"],
       "cache": false,
-      "passThroughEnv": ["TEST_DATABASE_URL"]
+      "passThroughEnv": ["TEST_DATABASE_URL", "CI"]
     },
     "@gab/api#dev": {
       "dependsOn": ["^build"],
@@ -48,6 +48,9 @@
         "BETTER_AUTH_URL",
         "WEB_URL",
         "AUTH_RATE_LIMIT_MAX",
+        "RESET_LINK_TTL_MINUTES",
+        "RESET_LINK_RATE_LIMIT_MAX",
+        "AUTH_FRESH_AGE_SECONDS",
         "EMAIL_TRANSPORT",
         "EMAIL_FROM",
         "SMTP_HOST",

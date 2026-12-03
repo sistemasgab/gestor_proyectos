@@ -1,3 +1,4 @@
+import { issueResetLink } from './auth/reset-link.js';
 import { toNodeHandler } from 'better-auth/node';
 import type { Auth } from './auth/config.js';
 import cors from 'cors';
@@ -48,6 +49,11 @@ export function createApp({
   );
   app.get('/v1/me', requireAuth(resolveSession), (_req, res) =>
     res.json({ user: res.locals.user }),
+  );
+  app.post(
+    '/v1/admin/users/:userId/reset-link',
+    requireAuth(resolveSession),
+    issueResetLink(env),
   );
   app.get('/v1/openapi.json', (_req, res) => res.json(openapi));
   app.use(() => {

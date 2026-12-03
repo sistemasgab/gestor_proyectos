@@ -30,14 +30,24 @@ let draining = false;
 function shutdown() {
   if (draining) return;
   draining = true;
-  const deadline = setTimeout(
-    () => process.exit(1),
-    SHUTDOWN_DEADLINE_MS,
-  ).unref();
+  const deadline = setTimeout(() => process.exit(1), SHUTDOWN_DEADLINE_MS);
   server.close(async (error) => {
-    await Promise.all([db.$disconnect(), sentry?.close(SENTRY_FLUSH_MS)]);
-    clearTimeout(deadline);
-    process.exitCode = error ? 1 : 0;
+    let failed = true;
+    try {
+      const results = await Promise.allSettled([
+        db.$disconnect(),
+        sentry?.close(SENTRY_FLUSH_MS),
+        auth.drainEmail(),
+      ]);
+      failed =
+        Boolean(error) ||
+        results.some(
+          (result) => result.status === 'rejected' || result.value === false,
+        );
+    } finally {
+      clearTimeout(deadline);
+      process.exitCode = failed ? 1 : 0;
+    }
   });
 }
 process.on('SIGTERM', shutdown);
