@@ -90,6 +90,9 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - S7 review: risk `high`, consent granted, 4 lenses, approved without correction, acknowledged (lineage `review-8d7555a45dfc2f05`). Boundary advances to `6d2b921`.
 - S7 follow-ups (non-blocking) → T8 hardening: forgot-password ignores `requestPasswordReset` errors (429/5xx shown as success); Sentry top-level await blocks app startup if the chunk fails; `beforeSend` drops exception type/stack; router `defaultErrorComponent` reports nothing; `issueLink` crashes on non-JSON error bodies (loses status); session-ended dispatched twice (unwrap + QueryCache onError); tests for password mismatch/too short/malformed OTP and reset request body; `PAGE_SIZE` constant + rename `page` → `offset`.
 
+- 2026-12-03: User approved T8 hardening. Codex reported `partial` only because its sandbox could not lock the pnpm store; parent frozen install 0. Commit `585b624` (9 files, 389 lines): forgot-password surfaces 429/5xx (neutral confirmation only on success), Sentry loads after render with failure catch, events keep type/frames with sensitive data scrubbed (`src/telemetry.ts`), router + React root errors reported, non-JSON error bodies keep HTTP status, session-ended dispatched once (API layer owns it), `PAGE_SIZE` + `offset`. RED → GREEN. Parent checks: lint/typecheck/build/format 0, `CI=1 pnpm test` 0 (109: web 27).
+- T8b review: assess said medium `under_budget` (not due) but START had already been run by the parent; user granted anyway. Lens reliability, approved, acknowledged (lineage `review-6750a7fce419b1c5`). Boundary advances to `585b624`. Follow-ups (low): queue window errors/unhandled rejections raised before Sentry loads; when the telemetry chunk fails, fall back to `console.error` instead of dropping root errors; test that React root errors reach `captureException`.
+
 ## Next step
 
-T8 hardening (S7 follow-ups) on `feat/fase-0-t8-web`, merge S7, then T9 (CI). T10 is human-owned.
+Merge S7, then T9 (CI). T10 is human-owned.
