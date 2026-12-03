@@ -35,7 +35,7 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - [x] T6 Better Auth: emailAndPassword (`disableSignUp`), `admin`, `emailOTP` (changeEmail, expiresIn, allowedAttempts), DB rate limit + custom rules, `revokeSessionsOnPasswordReset`, admin seed. Route: delegated. Check: Supertest auth suite against Postgres + Mailpit.
 - [x] T7 `POST /v1/admin/users/:userId/reset-link` + contract test (generate with custom endpoint, redeem with native `resetPassword`). Route: delegated. Check: integration test.
 - [x] T8 `apps/web` skeleton: Vite, Tailwind, shadcn/ui, TanStack Router/Query, login, set-password, OTP verify, empty authenticated home, admin users screen; `vercel.json` rewrite `/api/*`. Route: delegated. Check: Vitest + RTL + MSW, build.
-- [ ] T9 GitHub Actions CI: install, lint, format, typecheck, tests (Postgres + Mailpit services), build web/api. Route: delegated. Check: workflow lint / first run.
+- [x] T9 GitHub Actions CI: install, lint, format, typecheck, tests (Postgres + Mailpit services), build web/api. Route: delegated. Check: workflow lint / first run.
 - [ ] T10 External setup (human): Supabase demo project, Railway Pro service, Vercel project, R2 demo bucket + CORS, Resend domain (DKIM + SPF/MX on `send`), Sentry projects, GitHub remote, secrets. Smoke test: real email from Railway.
 
 ## Progress
@@ -93,6 +93,12 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - 2026-12-03: User approved T8 hardening. Codex reported `partial` only because its sandbox could not lock the pnpm store; parent frozen install 0. Commit `585b624` (9 files, 389 lines): forgot-password surfaces 429/5xx (neutral confirmation only on success), Sentry loads after render with failure catch, events keep type/frames with sensitive data scrubbed (`src/telemetry.ts`), router + React root errors reported, non-JSON error bodies keep HTTP status, session-ended dispatched once (API layer owns it), `PAGE_SIZE` + `offset`. RED → GREEN. Parent checks: lint/typecheck/build/format 0, `CI=1 pnpm test` 0 (109: web 27).
 - T8b review: assess said medium `under_budget` (not due) but START had already been run by the parent; user granted anyway. Lens reliability, approved, acknowledged (lineage `review-6750a7fce419b1c5`). Boundary advances to `585b624`. Follow-ups (low): queue window errors/unhandled rejections raised before Sentry loads; when the telemetry chunk fails, fall back to `console.error` instead of dropping root errors; test that React root errors reach `captureException`.
 
+- 2026-12-03: S7 merged (`0424693`). S8 = T9 on `feat/fase-0-t9-ci`.
+- 2026-12-03: T9 done by Codex (`done`). Commit `5f8e59a`: `.github/workflows/ci.yml` on PRs and pushes to `main` + `feat/**`, `contents: read`, per-ref concurrency (cancel only PRs), services `postgres:17-alpine` (host 55499, db `gab_test`) + `axllent/mailpit:v1.34.1` (1025/8025), `db:deploy` to test DB, then format/lint/typecheck/`CI=1 pnpm test`/build. Actions pinned by SHA (verified with `git ls-remote --tags`): checkout v6.1.0 `d23441a4…`, pnpm/action-setup v6.1.1 `73e46992…`, setup-node v6.5.0 `24997072…`. Codex reproduced the job locally with a throwaway Postgres: 109 tests pass. Parent: reviewed workflow, actionlint 0.
+- Parent fix `2115807`: `.nvmrc` 22.22.1 → 22.23.4 (local verified version) and `engines.node` `>=22.22.2` because `jsdom` and `w3c-xmlserializer` require Node ≥ 22.22.2 on the 22 line (CI installs exactly `.nvmrc`).
+- S8 review: risk `high` (shell in workflow), consent granted, 4 lenses, approved without correction, acknowledged (lineage `review-4427d097211806fc`). Boundary advances to `2115807`. Inline fix after review: job `timeout-minutes: 20` (R4-001/R3-001); actionlint 0. Remaining (low): R4-002 pushes to `main` can drop intermediate pending runs under one concurrency group (accept for now; revisit if `main` gets frequent pushes).
+- Pending verification: first real run on GitHub (hosted services startup, pnpm cache) — needs a push to `origin`, which requires explicit user authorization.
+
 ## Next step
 
-Merge S7, then T9 (CI). T10 is human-owned.
+Merge S8 into `feat/fase-0-cimiento`. With user authorization, push `feat/fase-0-cimiento` to `origin` and watch the first CI run. Then T10 (human): Supabase demo, Railway, Vercel (replace `REPLACE-WITH-RAILWAY-API-HOST` in `apps/web/vercel.json`), R2 demo bucket + CORS, Resend DNS (DKIM + SPF/MX on `send`), Sentry, secrets; then the demo "Listo cuando" check.
