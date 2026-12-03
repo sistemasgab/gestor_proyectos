@@ -1,5 +1,6 @@
 // ESM bootstrap: finish instrumentation before Node loads the Express module graph.
 import { env, sentry } from './instrument.js';
+const { finishShutdown } = await import('./shutdown.js');
 const { createApp } = await import('./app.js');
 const { createLogger } = await import('./logging.js');
 const logger = createLogger(env);
@@ -32,21 +33,19 @@ function shutdown() {
   draining = true;
   const deadline = setTimeout(() => process.exit(1), SHUTDOWN_DEADLINE_MS);
   server.close(async (error) => {
-    let failed = true;
+    let exitCode = 1;
     try {
-      const results = await Promise.allSettled([
-        db.$disconnect(),
-        sentry?.close(SENTRY_FLUSH_MS),
-        auth.drainEmail(),
-      ]);
-      failed =
-        Boolean(error) ||
-        results.some(
-          (result) => result.status === 'rejected' || result.value === false,
-        );
+      exitCode = await finishShutdown({
+        closeError: error,
+        disconnect: () => db.$disconnect(),
+        flush: () => sentry?.close(SENTRY_FLUSH_MS),
+        drainEmail: auth.drainEmail,
+        log: (step, err) =>
+          logger.error({ step, err }, 'API shutdown step failed'),
+      });
     } finally {
       clearTimeout(deadline);
-      process.exitCode = failed ? 1 : 0;
+      process.exitCode = exitCode;
     }
   });
 }

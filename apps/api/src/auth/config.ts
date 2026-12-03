@@ -4,8 +4,9 @@ import { prismaAdapter } from '@better-auth/prisma-adapter';
 import { betterAuth } from 'better-auth';
 import {
   APIError,
+  createAuthEndpoint,
   createAuthMiddleware,
-  freshSessionMiddleware,
+  freshSessionMiddleware as requireFreshSession,
 } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import { admin, emailOTP } from 'better-auth/plugins';
@@ -88,6 +89,20 @@ export function createAuth(
       },
     },
     plugins: [
+      {
+        id: 'fresh-session',
+        endpoints: {
+          // Pathless: only the server API can invoke this session lookup.
+          getFreshUser: createAuthEndpoint(
+            {
+              method: 'GET',
+              requireHeaders: true,
+              use: [requireFreshSession],
+            },
+            async (ctx) => ctx.context.session.user,
+          ),
+        },
+      },
       admin({
         defaultRole: 'member',
         adminRoles: ['admin'],
@@ -137,7 +152,7 @@ export function createAuth(
           ctx.path === '/email-otp/request-email-change' ||
           ctx.path === '/email-otp/change-email'
         )
-          await freshSessionMiddleware(ctx);
+          await requireFreshSession(ctx);
 
         if (
           ctx.path === '/admin/set-role' &&
@@ -188,5 +203,19 @@ export function sessionResolver(auth: Auth): SessionResolver {
     return !session || session.user.banned
       ? null
       : parseSessionUser(session.user);
+  };
+}
+
+export function freshSessionResolver(auth: Auth): SessionResolver {
+  return async (req) => {
+    try {
+      const user = await auth.api.getFreshUser({
+        headers: fromNodeHeaders(req.headers),
+      });
+      return user.banned ? null : parseSessionUser(user);
+    } catch (error) {
+      if (error instanceof APIError && error.statusCode === 401) return null;
+      throw error;
+    }
   };
 }

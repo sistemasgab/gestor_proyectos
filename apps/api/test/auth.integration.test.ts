@@ -309,6 +309,33 @@ it('restricts reset-link issuance and rejects invalid targets', async () => {
   await post('/admin/ban-user', { userId: id }, admin).expect(200);
   expect((await issue(id, admin).expect(409)).body.code).toBe('CONFLICT');
 });
+it('requires a fresh admin session before issuing or auditing a reset link', async () => {
+  const { id, actor, admin } = await principals();
+  await db.session.updateMany({
+    where: { userId: actor.id },
+    data: { createdAt: new Date(Date.now() - 601_000) },
+  });
+  const rejected = await issue(id, admin).expect(403);
+  expect(rejected.body.code).toBe('SESSION_NOT_FRESH');
+  expect(await db.verification.count({ where: { value: id } })).toBe(0);
+  expect(await db.activityLog.count()).toBe(0);
+  await issue(id, await cookie(adminEmail)).expect(200);
+});
+it.each([
+  ['expired', -60_000, 200],
+  ['active', 60_000, 409],
+  ['permanent', null, 409],
+] as const)('handles a %s ban during issuance', async (_, offset, status) => {
+  const { id, admin } = await principals();
+  await db.user.update({
+    where: { id },
+    data: {
+      banned: true,
+      banExpires: offset === null ? null : new Date(Date.now() + offset),
+    },
+  });
+  await issue(id, admin).expect(status);
+});
 it('rotates both channels, audits issuance and redeems exactly once via native reset', async () => {
   const { id, actor, admin } = await principals();
   const member = await cookie(email);

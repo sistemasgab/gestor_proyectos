@@ -14,6 +14,9 @@ export const userIdSchema = z.union([
 const params = z.object({ userId: userIdSchema });
 const alphabet =
   'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+// Better Auth 1.7.29 contract: better-auth/dist/api/routes/password.mjs:73-78.
+const RESET_TOKEN_LENGTH = 24;
+const RESET_IDENTIFIER_PREFIX = 'reset-password:';
 const WINDOW_MS = 15 * 60_000;
 
 export function issueResetLink(env: Env): RequestHandler {
@@ -31,7 +34,8 @@ export function issueResetLink(env: Env): RequestHandler {
       throw new AppError('FORBIDDEN', 403, 'Untrusted origin');
     const { userId } = params.parse(req.params);
     const db = getPrismaClient();
-    // Fixed window per admin. The unique key serializes concurrent increments.
+    // lastRequest stores the fixed-window start, not the latest request time.
+    // The unique key serializes concurrent increments.
     // Keep this independent of issuance rollback so failed lookups count too.
     const now = Date.now(),
       cutoff = BigInt(now - WINDOW_MS);
@@ -46,12 +50,16 @@ export function issueResetLink(env: Env): RequestHandler {
       throw new AppError('RATE_LIMITED', 429, 'Too many reset-link requests');
     const result = await db.$transaction(async (tx) => {
       const [target] = await tx.$queryRaw<
-        { banned: boolean | null }[]
-      >`SELECT banned FROM "user" WHERE id = ${userId} FOR UPDATE`;
+        { banned: boolean | null; banExpires: Date | null }[]
+      >`SELECT banned, "banExpires" FROM "user" WHERE id = ${userId} FOR UPDATE`;
       if (!target) throw new AppError('NOT_FOUND', 404, 'User not found');
-      if (target.banned) throw new AppError('CONFLICT', 409, 'User is banned');
+      if (
+        target.banned &&
+        (!target.banExpires || target.banExpires.getTime() > Date.now())
+      )
+        throw new AppError('CONFLICT', 409, 'User is banned');
       const token = Array.from(
-        { length: 24 },
+        { length: RESET_TOKEN_LENGTH },
         () => alphabet[randomInt(alphabet.length)],
       ).join('');
       const expiresAt = new Date(
@@ -61,7 +69,7 @@ export function issueResetLink(env: Env): RequestHandler {
       await tx.verification.create({
         data: {
           id: randomUUID(),
-          identifier: 'reset-password:' + token,
+          identifier: RESET_IDENTIFIER_PREFIX + token,
           value: userId,
           expiresAt,
         },

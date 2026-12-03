@@ -181,5 +181,13 @@ it('keeps diagnostic frames but omits error payloads', async () => {
   });
   await request(app).get('/v1/me').expect(500);
   expect(logs()).toContain('ECONNRESET');
+  const failure = logs()
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .find((record) => record.msg === 'Request failed');
+  expect(failure.err.stack).toContainEqual(
+    expect.stringMatching(/^[\w.-]+\.[cm]?[jt]s:\d+:\d+$/),
+  );
   expect(logs()).not.toContain('private-data');
 });
