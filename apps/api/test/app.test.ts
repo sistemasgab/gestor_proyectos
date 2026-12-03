@@ -121,7 +121,11 @@ describe('HTTP contracts', () => {
     const { body } = await request(fixture().app)
       .get('/v1/openapi.json')
       .expect(200);
-    expect(Object.keys(body.paths).sort()).toEqual(['/health', '/v1/me']);
+    expect(Object.keys(body.paths).sort()).toEqual([
+      '/health',
+      '/v1/admin/users/{userId}/reset-link',
+      '/v1/me',
+    ]);
     expect(body.components.schemas.ApiError.properties.code.enum).toContain(
       'INTERNAL_ERROR',
     );
@@ -167,4 +171,23 @@ it('preserves unsupported charset errors', async () => {
     .set('Content-Type', 'application/json; charset=latin1')
     .send('{}')
     .expect(415);
+});
+it('keeps diagnostic frames but omits error payloads', async () => {
+  const { app, logs } = fixture(async () => {
+    throw Object.assign(Error('private-data'), {
+      body: 'private-data',
+      code: 'ECONNRESET',
+    });
+  });
+  await request(app).get('/v1/me').expect(500);
+  expect(logs()).toContain('ECONNRESET');
+  const failure = logs()
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .find((record) => record.msg === 'Request failed');
+  expect(failure.err.stack).toContainEqual(
+    expect.stringMatching(/^[\w.-]+\.[cm]?[jt]s:\d+:\d+$/),
+  );
+  expect(logs()).not.toContain('private-data');
 });

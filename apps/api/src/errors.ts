@@ -1,5 +1,6 @@
 import type { ApiError, ErrorCode } from '@gab/shared';
 import type { ErrorRequestHandler } from 'express';
+import { APIError } from 'better-auth/api';
 import { ZodError } from 'zod';
 
 export class AppError extends Error {
@@ -46,6 +47,17 @@ export function errorHandler(
   report?: (error: unknown) => void,
 ): ErrorRequestHandler {
   return (error: unknown, req, res, next) => {
+    if (
+      error instanceof APIError &&
+      error.statusCode === 403 &&
+      error.body?.code === 'SESSION_NOT_FRESH'
+    ) {
+      if (res.headersSent) return next(error);
+      return res.status(403).json({
+        code: error.body.code,
+        message: 'A recent sign-in is required',
+      });
+    }
     const { code, status, message, details } = classify(error);
     if (status >= 500) {
       req.log.error({ err: error }, 'Request failed');

@@ -45,3 +45,9 @@ export function paginatedResponseSchema<T extends z.ZodType>(item: T) {
 export type PaginatedResponse<T extends z.ZodType> = z.infer<
   ReturnType<typeof paginatedResponseSchema<T>>
 >;
+
+export const resetLinkResponseSchema = z.object({
+  url: z.url({ protocol: /^https?$/ }),
+  expiresAt: z.iso.datetime(),
+});
+export type ResetLinkResponse = z.infer<typeof resetLinkResponseSchema>;

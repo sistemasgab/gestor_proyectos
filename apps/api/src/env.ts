@@ -32,6 +32,9 @@ const schema = z
     BETTER_AUTH_SECRET: z.string().min(32).optional(),
     BETTER_AUTH_URL: origin.optional(),
     WEB_URL: origin.optional(),
+    RESET_LINK_TTL_MINUTES: z.coerce.number().int().min(15).max(30).default(20),
+    RESET_LINK_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    AUTH_FRESH_AGE_SECONDS: z.coerce.number().int().positive().default(600),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(99).default(5),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
     TRUSTED_ORIGINS: z

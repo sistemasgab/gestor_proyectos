@@ -15,10 +15,44 @@ const keys = [
 ];
 const sensitive = new Set(keys);
 const sensitiveField = new RegExp('"(' + keys.join('|') + ')":', 'i');
+// Neither messages nor transport-specific enumerable properties are safe to log.
+export function diagnosticFields(err: unknown) {
+  if (!(err instanceof Error)) return { name: 'UnknownError' };
+  const rawCode = 'code' in err ? err.code : undefined;
+  return {
+    name: /^[A-Za-z]{1,48}Error$|^Error$/.test(err.name) ? err.name : 'Error',
+    errorCode:
+      typeof rawCode === 'string' &&
+      /^(?:E[A-Z_]{2,30}|P[0-9]{4}|[a-z]+(?:_[a-z]+){1,4})$/.test(rawCode)
+        ? rawCode
+        : undefined,
+    status:
+      'status' in err && Number.isInteger(err.status) ? err.status : undefined,
+  };
+}
+function serializeError(err: unknown) {
+  // Keep only source file and line/column, never frame arguments or message text.
+  const stack =
+    err instanceof Error
+      ? err.stack
+          ?.slice((err.name + ': ' + err.message).length)
+          .split('\n')
+          .flatMap((line) => {
+            if (!/^\s+at /.test(line)) return [];
+            const location = line.match(
+              /(?:^|[/\\])([\w.-]+\.(?:[cm]?[jt]s):\d+:\d+)\)?$/,
+            );
+            return location ? [location[1]] : [];
+          })
+          .slice(0, 12)
+      : undefined;
+  return { ...diagnosticFields(err), stack };
+}
 export function createLogger(env: Env, destination?: DestinationStream) {
   return pino(
     {
       level: env.LOG_LEVEL,
+      serializers: { err: serializeError },
       transport:
         env.NODE_ENV === 'development' && !destination
           ? { target: 'pino-pretty' }
@@ -59,7 +93,7 @@ export function requestLogger(logger: Logger) {
         route: res.req.route?.path ?? '<unmatched>',
         userId: res.locals.user?.id,
       }),
-      err: pino.stdSerializers.err,
+      err: serializeError,
     },
   });
 }

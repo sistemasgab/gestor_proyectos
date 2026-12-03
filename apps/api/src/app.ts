@@ -1,5 +1,6 @@
+import { issueResetLink } from './auth/reset-link.js';
 import { toNodeHandler } from 'better-auth/node';
-import type { Auth } from './auth/config.js';
+import { freshSessionResolver, type Auth } from './auth/config.js';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -49,6 +50,12 @@ export function createApp({
   app.get('/v1/me', requireAuth(resolveSession), (_req, res) =>
     res.json({ user: res.locals.user }),
   );
+  if (auth)
+    app.post(
+      '/v1/admin/users/:userId/reset-link',
+      requireAuth(freshSessionResolver(auth)),
+      issueResetLink(env),
+    );
   app.get('/v1/openapi.json', (_req, res) => res.json(openapi));
   app.use(() => {
     throw new AppError('NOT_FOUND', 404, 'Route not found');
