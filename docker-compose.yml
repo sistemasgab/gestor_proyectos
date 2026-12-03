@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: gab
       POSTGRES_DB: gab
     ports:
-      - '55433:5432'
+      - '127.0.0.1:55433:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -25,8 +25,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
-      - '1025:1025' # SMTP
-      - '8025:8025' # Web UI and REST API
+      - '127.0.0.1:1025:1025' # SMTP
+      - '127.0.0.1:8025:8025' # Web UI and REST API
     healthcheck:
       test: ['CMD', '/mailpit', 'readyz']
       interval: 2s
