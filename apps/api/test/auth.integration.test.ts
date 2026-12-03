@@ -261,7 +261,7 @@ it('delivers a reset message via SMTP to Mailpit', async (t) => {
         };
         return data.messages.some(
           (m) =>
-            m.Subject === 'Reset your password' &&
+            m.Subject === 'Restablezca su contraseña' &&
             m.To.some((r) => r.Address === address),
         );
       },

@@ -1,0 +1,172 @@
+@import 'tailwindcss';
+@theme inline {
+  --color-input: var(--line);
+  --color-ring: var(--accent);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
+  --color-destructive: var(--danger);
+}
+:root {
+  color-scheme: light dark;
+  --paper: #f8faf7;
+  --surface: #fff;
+  --ink: #172a24;
+  --muted: #465d53;
+  --accent: #22604b;
+  --on-accent: white;
+  --line: #899f94;
+  --danger: #96272c;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14231e;
+    --surface: #1c3129;
+    --ink: #eef4ef;
+    --muted: #b7c9be;
+    --accent: #9ed9b9;
+    --on-accent: #152b20;
+    --line: #798e82;
+    --danger: #ffadb3;
+  }
+}
+body {
+  margin: 0;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem max(5vw, 1rem);
+  border-bottom: 1px solid var(--line);
+}
+header b {
+  letter-spacing: 0.09em;
+  color: var(--accent);
+}
+main {
+  max-width: 58rem;
+  padding: clamp(1rem, 5vw, 3rem);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+h1 {
+  @apply text-3xl font-semibold tracking-tight;
+  line-height: 1.15;
+  margin: 1.5rem 0 1rem;
+}
+h2 {
+  @apply text-xl font-semibold;
+  margin-bottom: 0.5rem;
+}
+h3,
+label {
+  font-weight: 600;
+}
+p {
+  margin: 0.55rem 0;
+  color: var(--muted);
+}
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 27rem;
+  margin: 1.25rem 0;
+}
+label,
+small {
+  display: block;
+}
+input {
+  background: var(--surface);
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  margin-top: 0.3rem;
+}
+small {
+  color: var(--muted);
+  margin-top: 0.3rem;
+}
+button {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid transparent;
+  font-weight: 600;
+  padding: 0.5rem 0.95rem;
+  min-height: 2.75rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+  width: fit-content;
+}
+button:hover {
+  filter: brightness(0.92);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.secondary {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+[role='alert'] {
+  color: var(--danger);
+}
+nav,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+nav form {
+  margin: 0 0 0 auto;
+}
+section,
+aside {
+  margin: 2rem 0;
+}
+aside,
+dialog {
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog {
+  margin: auto;
+  max-width: min(30rem, 92vw);
+}
+dialog::backdrop {
+  background: #10251fcc;
+}
+.badge {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 0.15rem 0.7rem;
+  font-size: 0.875rem;
+}
+.directory li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+.actions {
+  margin-top: 0.75rem;
+}
