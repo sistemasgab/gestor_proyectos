@@ -3,10 +3,16 @@ import { env, sentry } from './instrument.js';
 const { createApp } = await import('./app.js');
 const { createLogger } = await import('./logging.js');
 const logger = createLogger(env);
+const { getPrismaClient } = await import('@gab/db');
+const { createAuth, sessionResolver } = await import('./auth/config.js');
+const { createEmailSender } = await import('./email/index.js');
+const db = getPrismaClient();
+const auth = createAuth(env, db, createEmailSender(env, logger), logger);
 const app = createApp({
   env,
   logger,
-  resolveSession: async () => null,
+  auth,
+  resolveSession: sessionResolver(auth),
   reportError: sentry?.captureException,
 });
 // Express 5 passes bind errors (EADDRINUSE, EACCES) to this callback.
@@ -17,13 +23,19 @@ const server = app.listen(env.PORT, (error?: Error) => {
   }
   logger.info({ port: env.PORT }, 'API listening');
 });
+// Sentry must finish inside the overall forced-exit deadline.
+const SHUTDOWN_DEADLINE_MS = 10_000,
+  SENTRY_FLUSH_MS = 2_000;
 let draining = false;
 function shutdown() {
   if (draining) return;
   draining = true;
-  const deadline = setTimeout(() => process.exit(1), 10000).unref();
+  const deadline = setTimeout(
+    () => process.exit(1),
+    SHUTDOWN_DEADLINE_MS,
+  ).unref();
   server.close(async (error) => {
-    if (sentry) await sentry.close(2000);
+    await Promise.all([db.$disconnect(), sentry?.close(SENTRY_FLUSH_MS)]);
     clearTimeout(deadline);
     process.exitCode = error ? 1 : 0;
   });

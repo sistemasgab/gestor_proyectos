@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const origin = z
-  .httpUrl()
+  .url({ protocol: /^https?$/ })
   .refine(
     (value) => URL.parse(value)?.origin === value,
     'Expected an exact HTTP(S) origin without a path',
@@ -29,6 +29,10 @@ const schema = z
       .default('info'),
     EMAIL_FROM: z.email().default('no-reply@agricolagab.com'),
     SENTRY_DSN: z.httpUrl().optional(),
+    BETTER_AUTH_SECRET: z.string().min(32).optional(),
+    BETTER_AUTH_URL: origin.optional(),
+    WEB_URL: origin.optional(),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(99).default(5),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
     TRUSTED_ORIGINS: z
       .string()

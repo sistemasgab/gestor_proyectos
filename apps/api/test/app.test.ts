@@ -1,6 +1,6 @@
 import { apiErrorSchema } from '@gab/shared';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../src/app.js';
 import type { SessionResolver, SessionUser } from '../src/auth.js';
@@ -25,8 +25,10 @@ function fixture(resolveSession: SessionResolver = async () => null) {
       logs += line;
     },
   });
+  const reportError = vi.fn();
   return {
-    app: createApp({ env, resolveSession, logger }),
+    app: createApp({ env, resolveSession, logger, reportError }),
+    reportError,
     logs: () => logs,
     logger,
   };
@@ -79,13 +81,13 @@ describe('HTTP contracts', () => {
       details: { scope: 'read' },
     });
   });
-  it('includes validation issues', async () => {
+  it('does not classify a resolver validation failure as a client error', async () => {
     const { app } = fixture(async () => {
       z.string().parse(null);
       return null;
     });
-    const res = await request(app).get('/v1/me').expect(400);
-    expect(apiErrorSchema.parse(res.body).details).toEqual(expect.any(Array));
+    const res = await request(app).get('/v1/me').expect(500);
+    expect(res.body.code).toBe('INTERNAL_ERROR');
   });
   it('does not expose internal failures', async () => {
     const { app } = fixture(async () => {
@@ -140,4 +142,29 @@ describe('HTTP contracts', () => {
 it('names invalid environment settings without echoing their values', () => {
   expect(() => readEnv({ PORT: 'bad-port' })).toThrow(/PORT/);
   expect(() => readEnv({ TRUSTED_ORIGINS: '*' })).toThrow(/TRUSTED_ORIGINS/);
+});
+it('reports a malformed resolver result as a logged server error', async () => {
+  const { app, logs, reportError } = fixture(
+    async () => ({ ...user, role: 'invalid' }) as unknown as SessionUser,
+  );
+  const res = await request(app).get('/v1/me').expect(500);
+  expect(res.body.code).toBe('INTERNAL_ERROR');
+  expect(logs()).toContain('"stack"');
+  expect(reportError).toHaveBeenCalledOnce();
+});
+it.each(['not safe', 'x'.repeat(129)])(
+  'replaces invalid request IDs',
+  async (id) => {
+    await request(fixture().app)
+      .get('/health')
+      .set('x-request-id', id)
+      .expect('x-request-id', /^[a-f0-9-]{36}$/);
+  },
+);
+it('preserves unsupported charset errors', async () => {
+  await request(fixture().app)
+    .post('/')
+    .set('Content-Type', 'application/json; charset=latin1')
+    .send('{}')
+    .expect(415);
 });
