@@ -28,7 +28,7 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 ## Tasks
 
 - [x] T1 Monorepo scaffold: pnpm workspaces, Turborepo, `packages/config` (tsconfig, ESLint, Prettier), Husky + lint-staged, `.gitignore`, `.nvmrc`. Route: delegated (Codex). Check: `pnpm install && pnpm lint && pnpm typecheck`.
-- [ ] T2 `docker-compose.yml` (Postgres, MinIO, Mailpit) + `.env.example`. Route: inline. Check: `docker compose up -d` healthy (needs Docker).
+- [x] T2 `docker-compose.yml` (Postgres, MinIO, Mailpit) + `.env.example`. Route: inline. Check: `docker compose up -d` healthy (needs Docker).
 - [x] T3 `packages/shared` (Zod schemas, error shape, constants) + `packages/db` (Prisma: `url`=pooled, `directUrl`=direct; Better Auth tables + rate limit table). Route: delegated. Check: `prisma validate`, unit tests.
 - [x] T4 `apps/api` skeleton: Express, pino (redaction), Sentry init, stable error shape, `/health`, `/v1/me`, OpenAPI stub. Route: delegated. Check: Vitest + Supertest.
 - [x] T5 `EmailSender` port with `resend` and `smtp` adapters selected by `EMAIL_TRANSPORT`. Route: delegated. Check: unit tests (fake transport).
@@ -65,6 +65,10 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - 2026-12-03: T5 done by Codex (`done`). Commit `5ac1be4` (10 files, 465 lines). `apps/api/src/email/` port + `resend` (SDK 6.41.0, `{ data, error }` → `EmailDeliveryError`) + `smtp` (nodemailer 10.6.3, Mailpit: no auth, `ignoreTLS: true`) + 3 templates (HTML-escaped, reset URL must be http(s)) + `FakeEmailSender`. `EMAIL_TRANSPORT` optional until T6 creates a sender; `resend` rejected under `NODE_ENV=test`. Logs: tag, message id, recipient domain, duration only. RED observed (env assertions + missing module), GREEN. Parent checks: frozen install 0, lint 0, typecheck 0, test 0 (api 25), build 0, format 0; smoke without email env `/health` 200, SIGTERM 0; `NODE_ENV=test EMAIL_TRANSPORT=resend` refuses to boot.
 - T5 review: risk `medium`, consent granted, lens reliability, approved and acknowledged (lineage `review-f1f05bc7fb0d7199`). Boundary advances to `5ac1be4`. Follow-ups (non-blocking) → T6: R3-001 add timeouts to both adapters (Resend abort/deadline; nodemailer `connectionTimeout`/`greetingTimeout`/`socketTimeout`); R3-002 test invalid-recipient path (rejected, no transport call, raw input not logged); R3-003 test non-http(s)/unparseable reset URL rejection.
 
+- 2026-12-03: User decided: Gentle AI review does the full code reading; parent verifies behavior. Docker Desktop WSL integration now works (Docker 29.8, Compose 5.5). S4 merged (`82867b2`).
+- 2026-12-03: T2 done inline on `feat/fase-0-t2-docker`, commit `a42a12b`: Postgres `17-alpine` (matches Supabase) on host `127.0.0.1:55433` (5432 = local Ubuntu Postgres, 5433 = something on the Windows host answering in Spanish, 5434 = another project), init script creates `gab_test`; Mailpit `v1.34.1` on 1025/8025; root scripts `infra:up`/`infra:down`; README local-infra section. Deviations: no MinIO (`minio/minio` image no longer pullable) → S3/R2 emulator decided in Phase 1; `.env.example` NOT created (user permission settings deny `.env*` writes) → env values documented in README. Checks: `docker compose up -d --wait` healthy, `psql` to `gab_test` OK, `prisma db push` to `gab_test` created 5 tables, Mailpit API v1.34.1 + SMTP banner OK, lint 0, format 0. Assess: medium, `under_budget` → reviewed together with T6 (T6 branch `feat/fase-0-t6-auth` stacked on T2).
+- Gotcha: use `127.0.0.1`, not `localhost`, on this WSL machine.
+
 ## Next step
 
-Merge S4 into `feat/fase-0-cimiento` (user decision), then T6 (Better Auth) with T4 + T5 follow-ups. T6/T7 integration tests need Postgres (Docker) — decide how to run them before starting T6.
+T6 (Better Auth) running in Codex with T4 + T5 follow-ups; then review S5 (T2+T6), then T7.
