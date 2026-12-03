@@ -48,6 +48,8 @@ On the demo: an admin creates a user, shares the set-password link, the user sig
 - 2026-12-03: User added `/.atl` to `.gitignore` (commit `e268fb2`); tracker commit `284a5e8`. Re-assess `b11cff3..284a5e8`: risk `medium`, `slice_budget_reached`. Consent: granted. Lens: reliability. Outcome: approved and acknowledged (lineage `review-d670c0ab969bea0e`). Reviewed boundary advances to `284a5e8`.
 - Follow-ups (non-blocking, from review): R3-001 Node floor `>=22` / `.nvmrc` `22` is wider than lint-staged 17 needs (>=22.22.1, unverified) → pin `engines.node` and `.nvmrc` to `22.22.1`+. R3-002 Turbo `lint` cache may not invalidate when root `eslint.config.js` changes → add it to `globalDependencies`. Fold both into T3.
 
+- 2026-12-03: `main` created at `b11cff3` (it never existed: repo was unborn) and pushed to `origin` (`github.com/sistemasgab/gestor_proyectos`). Feature branches are not pushed yet.
+
 ## Next step
 
 Merge slice S1 (`feat/fase-0-t1-monorepo`) into `feat/fase-0-cimiento` (user decision), then T3 (shared + db) with R3-001/R3-002 follow-ups.
