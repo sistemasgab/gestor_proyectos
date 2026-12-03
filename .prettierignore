@@ -1,0 +1,9 @@
+node_modules
+dist
+.turbo
+coverage
+pnpm-lock.yaml
+PLAN.md
+odd/
+.atl/
+.husky/_/
