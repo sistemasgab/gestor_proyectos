@@ -9,7 +9,8 @@
     "dev": "tsx watch src/server.ts",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed:admin": "tsx src/auth/seed-admin.ts"
   },
   "dependencies": {
     "@gab/shared": "workspace:*",
@@ -21,7 +22,10 @@
     "pino": "10.4.0",
     "pino-http": "11.0.0",
     "resend": "6.41.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@gab/db": "workspace:*",
+    "better-auth": "1.7.29",
+    "@better-auth/prisma-adapter": "1.7.29"
   },
   "devDependencies": {
     "@gab/config": "workspace:*",

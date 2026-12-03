@@ -1,3 +1,5 @@
+import { toNodeHandler } from 'better-auth/node';
+import type { Auth } from './auth/config.js';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -9,6 +11,7 @@ import { requestLogger } from './logging.js';
 import { healthSchema, openapi } from './openapi.js';
 
 interface Dependencies {
+  auth?: Auth;
   env: Env;
   logger: Logger;
   resolveSession: SessionResolver;
@@ -19,16 +22,26 @@ export function createApp({
   logger,
   resolveSession,
   reportError,
+  auth,
 }: Dependencies) {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
   app.use(
     requestLogger(logger),
     helmet(),
     cors({ origin: env.TRUSTED_ORIGINS, credentials: true }),
   );
-  // T6: mount the Better Auth handler at /api/auth/* here, before JSON consumes its stream.
+  if (auth)
+    app.all(
+      '/api/auth/*splat',
+      (req, _res, next) => {
+        // Replace, never trust, the caller's private IP header. Express resolves the trusted hop.
+        req.headers['x-gab-client-ip'] = req.ip ?? req.socket.remoteAddress;
+        next();
+      },
+      toNodeHandler(auth),
+    );
   app.use(express.json({ limit: '1mb' }));
   app.get('/health', (_req, res) =>
     res.json(healthSchema.parse({ status: 'ok' })),

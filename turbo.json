@@ -1,11 +1,19 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
     "lint": {},
-    "typecheck": { "dependsOn": ["^build"] },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
     "test": {},
-    "dev": { "persistent": true, "cache": false },
+    "dev": {
+      "persistent": true,
+      "cache": false
+    },
     "@gab/db#db:generate": {
       "inputs": ["prisma/schema.prisma", "prisma7.config.ts", "package.json"],
       "outputs": ["src/generated/prisma/**"]
@@ -14,9 +22,17 @@
       "dependsOn": ["^build", "db:generate"],
       "outputs": ["dist/**"]
     },
-    "@gab/db#typecheck": { "dependsOn": ["^build", "db:generate"] },
-    "@gab/db#test": { "dependsOn": ["db:generate"] },
-    "@gab/api#test": { "dependsOn": ["^build"] },
+    "@gab/db#typecheck": {
+      "dependsOn": ["^build", "db:generate"]
+    },
+    "@gab/db#test": {
+      "dependsOn": ["db:generate"]
+    },
+    "@gab/api#test": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["TEST_DATABASE_URL"]
+    },
     "@gab/api#dev": {
       "dependsOn": ["^build"],
       "persistent": true,
@@ -27,7 +43,16 @@
         "LOG_LEVEL",
         "SENTRY_DSN",
         "DATABASE_URL",
-        "TRUSTED_ORIGINS"
+        "TRUSTED_ORIGINS",
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "WEB_URL",
+        "AUTH_RATE_LIMIT_MAX",
+        "EMAIL_TRANSPORT",
+        "EMAIL_FROM",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "RESEND_API_KEY"
       ]
     }
   },

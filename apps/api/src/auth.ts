@@ -11,12 +11,26 @@ export const sessionUserSchema = z.object({
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 export type SessionResolver = (req: Request) => Promise<SessionUser | null>;
+export function parseSessionUser(value: unknown): SessionUser {
+  const result = sessionUserSchema.safeParse(value);
+  if (!result.success)
+    throw new Error('Session resolver returned an invalid user');
+  return result.data;
+}
 export function requireAuth(resolve: SessionResolver): RequestHandler {
   return async (req, res, next) => {
-    const user = await resolve(req);
-    if (!user)
+    let user: SessionUser | null;
+    try {
+      user = await resolve(req);
+    } catch (error) {
+      // Resolver data is server-owned; its validation errors are not request errors.
+      if (error instanceof z.ZodError)
+        throw new Error('Session resolver failed to validate its data');
+      throw error;
+    }
+    if (user === null)
       throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
-    res.locals.user = sessionUserSchema.parse(user);
+    res.locals.user = parseSessionUser(user);
     next();
   };
 }

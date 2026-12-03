@@ -14,7 +14,7 @@ it.each([
   expect(() => readEnv(source)).toThrow(field);
 });
 
-it('boots without email settings and retains the default sender', () => {
+it('parses settings for injected apps without constructing live auth', () => {
   expect(readEnv({ NODE_ENV: 'production' })).toMatchObject({
     EMAIL_FROM: 'no-reply@agricolagab.com',
   });

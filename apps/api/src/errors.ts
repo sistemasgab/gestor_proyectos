@@ -26,19 +26,31 @@ function classify(error: unknown): AppError {
       })),
     );
   if (error && typeof error === 'object' && 'type' in error) {
-    if (error.type === 'entity.parse.failed')
-      return new AppError('VALIDATION_ERROR', 400, 'Malformed JSON');
-    if (error.type === 'entity.too.large')
-      return new AppError('VALIDATION_ERROR', 413, 'Request body too large');
+    if (
+      'status' in error &&
+      typeof error.status === 'number' &&
+      Number.isInteger(error.status) &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      typeof error.type === 'string'
+    )
+      return new AppError(
+        'VALIDATION_ERROR',
+        error.status,
+        'Invalid request body',
+      );
   }
   return new AppError('INTERNAL_ERROR', 500, 'Internal server error');
 }
 export function errorHandler(
   report?: (error: unknown) => void,
 ): ErrorRequestHandler {
-  return (error: unknown, _req, res, next) => {
+  return (error: unknown, req, res, next) => {
     const { code, status, message, details } = classify(error);
-    if (status >= 500) report?.(error);
+    if (status >= 500) {
+      req.log.error({ err: error }, 'Request failed');
+      report?.(error);
+    }
     if (res.headersSent) return next(error);
     res.status(status).json({ code, message, details } satisfies ApiError);
   };

@@ -4,8 +4,17 @@ import { pinoHttp } from 'pino-http';
 import type { Request, Response } from 'express';
 import type { Env } from './env.js';
 
-const sensitive =
-  /^(authorization|cookie|set-cookie|password|token|otp|code)$/i;
+const keys = [
+  'authorization',
+  'cookie',
+  'set-cookie',
+  'password',
+  'token',
+  'otp',
+  'code',
+];
+const sensitive = new Set(keys);
+const sensitiveField = new RegExp('"(' + keys.join('|') + ')":', 'i');
 export function createLogger(env: Env, destination?: DestinationStream) {
   return pino(
     {
@@ -17,15 +26,10 @@ export function createLogger(env: Env, destination?: DestinationStream) {
       // The serialized record includes child bindings and arbitrary nesting.
       hooks: {
         streamWrite(line) {
-          if (
-            !/"(?:authorization|cookie|set-cookie|password|token|otp|code)":/i.test(
-              line,
-            )
-          )
-            return line;
+          if (!sensitiveField.test(line)) return line;
           return (
             JSON.stringify(JSON.parse(line), (key, value) =>
-              sensitive.test(key) ? '[Redacted]' : value,
+              sensitive.has(key.toLowerCase()) ? '[Redacted]' : value,
             ) + '\n'
           );
         },
@@ -39,7 +43,11 @@ export function requestLogger(logger: Logger) {
     logger,
     wrapSerializers: false,
     genReqId(req, res) {
-      const id = req.get('x-request-id') || randomUUID();
+      const candidate = req.get('x-request-id');
+      const id =
+        candidate && /^[A-Za-z0-9._-]{1,128}$/.test(candidate)
+          ? candidate
+          : randomUUID();
       res.setHeader('x-request-id', id);
       return id;
     },
@@ -51,7 +59,7 @@ export function requestLogger(logger: Logger) {
         route: res.req.route?.path ?? '<unmatched>',
         userId: res.locals.user?.id,
       }),
-      err: () => undefined,
+      err: pino.stdSerializers.err,
     },
   });
 }

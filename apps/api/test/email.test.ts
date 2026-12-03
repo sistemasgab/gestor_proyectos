@@ -56,13 +56,16 @@ it('sends through Resend and treats a resolved SDK error as a delivery failure',
       error: { name: 'validation_error', message: [to, otp, url].join(' ') },
     });
   await expect(sender.send(message)).resolves.toEqual({ id: 'id-42' });
-  expect(apiSend).toHaveBeenCalledWith({
-    from: 'no-reply@agricolagab.com',
-    to,
-    subject: message.subject,
-    text: message.text,
-    html: message.html,
-  });
+  expect(apiSend).toHaveBeenCalledWith(
+    {
+      from: 'no-reply@agricolagab.com',
+      to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    },
+    { signal: expect.any(AbortSignal) },
+  );
   await expect(sender.send(reset)).rejects.toBeInstanceOf(EmailDeliveryError);
   const records = logs()
     .trim()
@@ -110,6 +113,9 @@ it('uses the configured Mailpit endpoint and sender, without TLS or auth', async
     port: 1025,
     secure: false,
     ignoreTLS: true,
+    connectionTimeout: expect.any(Number),
+    greetingTimeout: expect.any(Number),
+    socketTimeout: expect.any(Number),
   });
   await expect(sender.send(reset)).resolves.toEqual({ id: 'smtp-42' });
   expect(smtpSend).toHaveBeenCalledWith({
@@ -143,3 +149,23 @@ it('records undelivered test messages in the fake outbox', async () => {
   await expect(fake.send(reset)).resolves.toEqual({ id: expect.any(String) });
   expect(fake.outbox).toEqual([reset]);
 });
+it('rejects invalid recipients without calling transport or logging raw input', async () => {
+  const { sender, logs } = fixture({
+    EMAIL_TRANSPORT: 'smtp',
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: '1025',
+  });
+  smtpSend.mockClear();
+  const invalid = 'invalid recipient';
+  await expect(sender.send({ ...message, to: invalid })).rejects.toMatchObject({
+    code: 'invalid_recipient',
+  });
+  expect(smtpSend).not.toHaveBeenCalled();
+  expect(logs()).not.toContain(invalid);
+});
+it.each(['javascript:alert(1)', 'not a URL'])(
+  'rejects unsafe reset URL',
+  (url) => {
+    expect(() => passwordResetEmail({ url, expiresInMinutes: 60 })).toThrow();
+  },
+);
