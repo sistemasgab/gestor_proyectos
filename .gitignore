@@ -5,3 +5,4 @@ coverage/
 .env*
 !.env.example
 /.atl
+/packages/db/src/generated/
