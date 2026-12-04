@@ -269,3 +269,30 @@ it('archives a board twice without changing its archive date', async () => {
     await db.board.findUniqueOrThrow({ where: { id: board.id } }),
   ).toMatchObject({ archivedAt });
 });
+
+it('requires board creators to belong to the workspace, even global admins', async () => {
+  await seed(adminEmail, 'admin');
+  const outsider = 'outsider-admin@test.local';
+  await seed(outsider, 'admin');
+  const creator = await cookie(adminEmail);
+  const workspace = await ctx.http
+    .post('/v1/workspaces')
+    .set('Cookie', creator)
+    .send({ name: 'Membership required' })
+    .expect(201);
+  const body = { workspaceId: workspace.body.id, name: 'Board' };
+  const res = await ctx.http
+    .post('/v1/boards')
+    .set('Cookie', await cookie(outsider))
+    .send(body)
+    .expect(409);
+  expect(res.body.code).toBe('CONFLICT');
+  expect(
+    await db.board.count({ where: { workspaceId: workspace.body.id } }),
+  ).toBe(0);
+  await ctx.http
+    .post('/v1/boards')
+    .set('Cookie', creator)
+    .send(body)
+    .expect(201);
+});

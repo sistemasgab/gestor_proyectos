@@ -64,6 +64,10 @@ boards.post('/', async (req, res) => {
     await mutate(async (db) => {
       const { workspace } = await workspaceAccess(db, actor, data.workspaceId);
       assertWritable(workspace.archivedAt);
+      // The creator becomes the board's owner, and only workspace members are
+      // effective owners; a global admin must join the workspace first.
+      if (!workspace.members.length)
+        throw conflict('Creator must belong to the workspace');
       return db.board.create({
         data: {
           ...data,
