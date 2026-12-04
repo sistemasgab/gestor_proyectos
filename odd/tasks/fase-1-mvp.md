@@ -59,9 +59,11 @@ A user can run the reference board end to end in the local environment: groups, 
 
 - 2026-12-04: T1 done by Codex (`done`), route delegated (2+ non-trivial files). Migration `20261204000000_phase1_domain` (Prisma-generated DDL + hand-added File parent CHECK), deployed to `gab` and `gab_test`, `prisma migrate diff` reports no drift. `packages/shared/src/columns.ts`: enum schemas, per-type settings/value schemas, `parseColumnValue` with settings cross-checks, file limits (25 MB, no SVG). RED: 17 new shared tests failed before implementation → GREEN. DB constraint tests (unique item+column, File CHECK) in `apps/api/test/domain-schema.integration.test.ts`; API DB test files run serially; auth suite truncation updated. Referential actions: required authors `Restrict`, optional actors/updaters `SetNull`, memberships/preferences/values/notifications cascade with their owner. Parent checks: lint 0, typecheck 0, format 0, `CI=1 pnpm test` 7/7 tasks (shared 24, web 27, db 4, api 73); migration has no DROP and does not alter Better Auth tables.
 - T2 handoff: enforce workspace membership before board access; create board + owner membership in one transaction.
+- T1 review (`3a6b0ee`): risk `high`, consent granted, 4 lenses, approved without correction, acknowledged (lineage `review-30bc1d1f65ab1ddd`). Non-blocking findings R3-001 (cross-board references allowed), R4-001 (File parent indexes), R2-001 (referential-action comment mismatch), R2-002 (`files` value rejection undocumented) → all addressed in T1b.
 
 - 2026-12-04: T1b hardened board-scoped item, value, and file references and indexed file lookups. Migration `20261204010000_phase1_integrity` deployed to `gab_test` and `gab` with no Prisma drift. Three cross-board cases failed before the change; all seven domain integration tests now pass.
+- T1b commit `9627466`; File same-board via nullable `boardId` + composite FKs + CHECK (`boardId` required iff `itemId` or `columnId`). Parent checks: `CI=1 pnpm test` 7/7 tasks; migration only swaps FKs and adds constraints/indexes. Assess on `3a6b0ee..9627466`: medium, `under_budget` (review pending in slice, not due).
 
 ## Next step
 
-T1 review and PR; then T2 (authorization core + workspaces/boards API).
+PR for T1 + T1b to `main` (human approval); then T2 (authorization core + workspaces/boards API).
