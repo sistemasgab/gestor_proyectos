@@ -1,0 +1,208 @@
+import { send } from '../access/response.js';
+import { getPrismaClient } from '@gab/db';
+import {
+  boardDetailSchema,
+  boardSchema,
+  boardMemberSchema,
+  paginatedResponseSchema,
+  addBoardMemberSchema,
+  authUserIdSchema,
+  boardListQuerySchema,
+  boardMemberRoleSchema,
+  createBoardSchema,
+  domainIdSchema,
+  updateBoardSchema,
+} from '@gab/shared';
+import { Router } from 'express';
+import {
+  assertWritable,
+  boardAccess,
+  conflict,
+  forbidden,
+  missing,
+  mutate,
+  visibleBoards,
+  workspaceAccess,
+} from '../access/index.js';
+import { page, pageQuery } from '../access/page.js';
+
+export const boards = Router();
+boards.get('/', async (req, res) => {
+  const { workspaceId } = boardListQuerySchema.parse(req.query);
+  const scope = 'boards:' + workspaceId;
+  const { after, limit } = pageQuery(req.query, scope, domainIdSchema);
+  const actor = res.locals.user;
+  const rows = await getPrismaClient().$transaction(
+    async (db) => {
+      await workspaceAccess(db, actor, workspaceId);
+      return db.board.findMany({
+        where: {
+          ...visibleBoards(actor),
+          workspaceId,
+          id: { gt: after },
+        },
+        orderBy: { id: 'asc' },
+        take: limit + 1,
+      });
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
+  send(
+    res,
+    paginatedResponseSchema(boardSchema),
+    page(rows, limit, scope, (x) => x.id),
+  );
+});
+boards.post('/', async (req, res) => {
+  const data = createBoardSchema.parse(req.body),
+    actor = res.locals.user;
+  send(
+    res.status(201),
+    boardSchema,
+    await mutate(async (db) => {
+      const { workspace } = await workspaceAccess(db, actor, data.workspaceId);
+      assertWritable(workspace.archivedAt);
+      return db.board.create({
+        data: {
+          ...data,
+          ownerId: actor.id,
+          members: { create: { userId: actor.id, role: 'owner' } },
+        },
+      });
+    }),
+  );
+});
+boards.get('/:boardId', async (req, res) => {
+  const { board, role, capabilities } = await boardAccess(
+    getPrismaClient(),
+    res.locals.user,
+    domainIdSchema.parse(req.params.boardId),
+  );
+  send(res, boardDetailSchema, { ...board, role, capabilities });
+});
+boards.patch('/:boardId', async (req, res) => {
+  const id = domainIdSchema.parse(req.params.boardId);
+  send(
+    res,
+    boardSchema,
+    await mutate(async (db) => {
+      const patch = updateBoardSchema.parse(req.body);
+      await boardAccess(
+        db,
+        res.locals.user,
+        id,
+        patch.archived === undefined ? 'board.update' : 'board.archive',
+        patch,
+      );
+      return db.board.update({
+        where: { id },
+        data: {
+          name: patch.name,
+          visibility: patch.visibility,
+          description: patch.description,
+          archivedAt:
+            patch.archived === undefined
+              ? undefined
+              : patch.archived
+                ? new Date()
+                : null,
+        },
+      });
+    }),
+  );
+});
+boards.delete('/:boardId', async (req, res) => {
+  const id = domainIdSchema.parse(req.params.boardId);
+  await mutate(async (db) => {
+    await boardAccess(db, res.locals.user, id, 'board.archive');
+    await db.board.update({ where: { id }, data: { archivedAt: new Date() } });
+  });
+  res.sendStatus(204);
+});
+boards.get('/:boardId/members', async (req, res) => {
+  const boardId = domainIdSchema.parse(req.params.boardId);
+  const scope = 'board-members:' + boardId;
+  const { after, limit } = pageQuery(req.query, scope, authUserIdSchema);
+  const rows = await getPrismaClient().$transaction(
+    async (db) => {
+      const { capabilities } = await boardAccess(db, res.locals.user, boardId);
+      if (!capabilities.includes('board.members.manage')) throw forbidden();
+      return db.boardMember.findMany({
+        where: { boardId, userId: { gt: after } },
+        orderBy: { userId: 'asc' },
+        take: limit + 1,
+      });
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
+  send(
+    res,
+    paginatedResponseSchema(boardMemberSchema),
+    page(rows, limit, scope, (x) => x.userId),
+  );
+});
+boards.post('/:boardId/members', async (req, res) => {
+  const boardId = domainIdSchema.parse(req.params.boardId);
+  send(
+    res.status(201),
+    boardMemberSchema,
+    await mutate(async (db) => {
+      const { board } = await boardAccess(
+        db,
+        res.locals.user,
+        boardId,
+        'board.members.manage',
+      );
+      const member = addBoardMemberSchema.parse(req.body);
+      if (
+        !(await db.workspaceMember.findUnique({
+          where: {
+            workspaceId_userId: {
+              workspaceId: board.workspaceId,
+              userId: member.userId,
+            },
+          },
+        }))
+      )
+        throw conflict('User must belong to the workspace');
+      return db.boardMember.create({ data: { boardId, ...member } });
+    }),
+  );
+});
+for (const method of ['patch', 'delete'] as const)
+  boards[method]('/:boardId/members/:userId', async (req, res) => {
+    const boardId = domainIdSchema.parse(req.params.boardId),
+      userId = authUserIdSchema.parse(req.params.userId);
+    const result = await mutate(async (db) => {
+      const { board } = await boardAccess(
+        db,
+        res.locals.user,
+        boardId,
+        'board.members.manage',
+      );
+      const where = { boardId_userId: { boardId, userId } };
+      const member = await db.boardMember.findUnique({ where });
+      if (!member) throw missing();
+      const role =
+        method === 'patch'
+          ? boardMemberRoleSchema.parse(req.body).role
+          : undefined;
+      if (member.role === 'owner' && role !== 'owner') {
+        const successor = await db.boardMember.findFirst({
+          where: { boardId, role: 'owner', NOT: { userId } },
+          orderBy: { userId: 'asc' },
+          select: { userId: true },
+        });
+        if (!successor) throw conflict('Board must retain an owner');
+        if (board.ownerId === userId)
+          await db.board.update({
+            where: { id: boardId },
+            data: { ownerId: successor.userId },
+          });
+      }
+      if (role) return db.boardMember.update({ where, data: { role } });
+      await db.boardMember.delete({ where });
+    });
+    if (result) send(res, boardMemberSchema, result);
+    else res.sendStatus(204);
+  });

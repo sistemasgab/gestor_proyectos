@@ -75,7 +75,7 @@ beforeAll(() => {
 }, 60000);
 beforeEach(async () => {
   await db.$executeRawUnsafe(
-    'TRUNCATE TABLE "activityLog","session","account","verification","rateLimit","user" CASCADE',
+    'TRUNCATE TABLE "Workspace","activityLog","session","account","verification","rateLimit","user" CASCADE',
   );
   logs = '';
   fake.outbox.length = 0;
@@ -518,4 +518,304 @@ it('waits for detached auth email delivery when draining', async () => {
   complete();
   await drain;
   expect(drained).toBe(true);
+});
+
+it('manages workspace membership without exposing companies or removing their last admin', async () => {
+  const root = await seed(adminEmail, 'admin');
+  const other = await seed(email, 'member');
+  const a = await cookie(adminEmail),
+    b = await cookie(email);
+  const list = '/v1/workspaces';
+  await ctx.http.post(list).set('Cookie', b).send({ name: 'X' }).expect(403);
+  const { body: space } = await ctx.http
+    .post(list)
+    .set('Cookie', a)
+    .send({ name: 'Company' })
+    .expect(201);
+  const path = list + '/' + space.id,
+    members = path + '/members';
+  expect(
+    (await ctx.http.get(list).set('Cookie', b).expect(200)).body.items,
+  ).toEqual([]);
+  await ctx.http.get(members).set('Cookie', b).expect(404);
+  await ctx.http
+    .patch(members + '/' + root.id)
+    .set('Cookie', a)
+    .send({ role: 'member' })
+    .expect(409);
+  await ctx.http
+    .delete(members + '/' + root.id)
+    .set('Cookie', a)
+    .expect(409);
+  await ctx.http
+    .post(members)
+    .set('Cookie', a)
+    .send({ userId: other.id, role: 'member' })
+    .expect(201);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ name: 'Denied' })
+    .expect(403);
+  await ctx.http
+    .patch(members + '/' + other.id)
+    .set('Cookie', a)
+    .send({ role: 'admin' })
+    .expect(200);
+  await ctx.http.get(members).set('Cookie', b).expect(200);
+  await ctx.http
+    .delete(members + '/' + root.id)
+    .set('Cookie', b)
+    .expect(204);
+  expect(
+    (await ctx.http.get(list).set('Cookie', a).expect(200)).body.items.map(
+      (x: { id: string }) => x.id,
+    ),
+  ).toContain(space.id);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ name: 'Renamed', archived: true })
+    .expect(200);
+  expect(
+    (await ctx.http.get(list).set('Cookie', a).expect(200)).body.items,
+  ).toEqual([]);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ name: 'Blocked' })
+    .expect(409);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ archived: false })
+    .expect(200);
+  await ctx.http
+    .patch(members + '/bad')
+    .set('Cookie', b)
+    .send({ role: 'admin' })
+    .expect(400);
+});
+
+it('resolves explicit and implicit board access, pagination, archives and revoked workspace access', async () => {
+  const root = await seed(adminEmail, 'admin'),
+    other = await seed(email, 'member');
+  const outsider = await seed('outside@test.local', 'member');
+  const a = await cookie(adminEmail),
+    b = await cookie(email);
+  const workspaceId = (
+    await ctx.http
+      .post('/v1/workspaces')
+      .set('Cookie', a)
+      .send({ name: 'Company' })
+      .expect(201)
+  ).body.id;
+  const wm = '/v1/workspaces/' + workspaceId + '/members',
+    boards = '/v1/boards';
+  await ctx.http
+    .post(wm)
+    .set('Cookie', a)
+    .send({ role: 'member', userId: other.id })
+    .expect(201);
+  const create = (name: string, visibility: string, c: string) =>
+    ctx.http
+      .post(boards)
+      .set('Cookie', c)
+      .send({ workspaceId, name, visibility })
+      .expect(201);
+  const privateBoard = (await create('Mine', 'private', b)).body;
+  const shared = (await create('Shared', 'workspace', a)).body;
+  const hidden = (await create('Hidden', 'private', a)).body;
+  const path = boards + '/' + privateBoard.id,
+    members = path + '/members';
+  await ctx.http
+    .get(boards + '/bad')
+    .set('Cookie', a)
+    .expect(400);
+  await ctx.http
+    .get(boards + '/' + hidden.id)
+    .set('Cookie', b)
+    .expect(404);
+  await ctx.http
+    .get(path)
+    .set('Cookie', await cookie(outsider.email))
+    .expect(404);
+  expect(
+    (
+      await ctx.http
+        .get(boards + '/' + shared.id)
+        .set('Cookie', b)
+        .expect(200)
+    ).body,
+  ).toMatchObject({ role: 'viewer', capabilities: ['board.view'] });
+  const list = (c: string, cursor?: string) =>
+    ctx.http
+      .get(boards)
+      .query({ workspaceId, limit: 1, ...(cursor ? { cursor } : {}) })
+      .set('Cookie', c)
+      .expect(200);
+  const first = (await list(b)).body,
+    second = (await list(b, first.nextCursor)).body;
+  expect([first.items[0].id, second.items[0].id].sort()).toEqual(
+    [privateBoard.id, shared.id].sort(),
+  );
+  expect(second.nextCursor).toBeNull();
+  expect(
+    (
+      await ctx.http
+        .get(boards)
+        .query({ workspaceId })
+        .set('Cookie', a)
+        .expect(200)
+    ).body.items,
+  ).toHaveLength(3);
+  await ctx.http
+    .get(boards)
+    .query({ workspaceId, cursor: 'malformed!' })
+    .set('Cookie', b)
+    .expect(400);
+  await ctx.http.delete(path).set('Cookie', b).expect(204);
+  await ctx.http.get(path).set('Cookie', b).expect(200);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ archived: false, name: 'Invalid' })
+    .expect(409);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ archived: false })
+    .expect(200);
+  const renamed = await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({
+      name: 'Renamed',
+      description: 'Board description',
+      visibility: 'workspace',
+    })
+    .expect(200);
+  expect(renamed.body).toMatchObject({
+    name: 'Renamed',
+    description: 'Board description',
+    visibility: 'workspace',
+  });
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ visibility: 'private' })
+    .expect(200);
+  await ctx.http.get(members).set('Cookie', b).expect(200);
+  await ctx.http
+    .post(members)
+    .set('Cookie', b)
+    .send({ userId: outsider.id, role: 'viewer' })
+    .expect(409);
+  await ctx.http
+    .delete(members + '/' + other.id)
+    .set('Cookie', a)
+    .expect(409);
+  await ctx.http
+    .patch(members + '/' + other.id)
+    .set('Cookie', b)
+    .send({ role: 'editor' })
+    .expect(409);
+  await ctx.http
+    .post(members)
+    .set('Cookie', b)
+    .send({ userId: root.id, role: 'owner' })
+    .expect(201);
+  for (const role of ['viewer', 'commenter', 'editor']) {
+    await ctx.http
+      .patch(members + '/' + other.id)
+      .set('Cookie', a)
+      .send({ role })
+      .expect(200);
+    expect(
+      (
+        await ctx.http
+          .patch(path)
+          .set('Cookie', b)
+          .send({ name: 'Denied' })
+          .expect(403)
+      ).body.code,
+    ).toBe('FORBIDDEN');
+  }
+  await ctx.http
+    .delete(members + '/' + other.id)
+    .set('Cookie', a)
+    .expect(204);
+  await ctx.http.get(path).set('Cookie', b).expect(404);
+  await ctx.http
+    .post(members)
+    .set('Cookie', a)
+    .send({ userId: other.id, role: 'editor' })
+    .expect(201);
+  await ctx.http.delete(path).set('Cookie', a).expect(204);
+  await ctx.http.get(path).set('Cookie', b).expect(404);
+  expect(
+    (
+      await ctx.http
+        .get(boards)
+        .query({ workspaceId })
+        .set('Cookie', a)
+        .expect(200)
+    ).body.items.map((x: { id: string }) => x.id),
+  ).not.toContain(privateBoard.id);
+  await ctx.http.get(path).set('Cookie', a).expect(200);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', a)
+    .send({ name: 'Blocked' })
+    .expect(409);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', a)
+    .send({ archived: false })
+    .expect(200);
+  await ctx.http
+    .delete(wm + '/' + other.id)
+    .set('Cookie', a)
+    .expect(204);
+  await ctx.http.get(path).set('Cookie', b).expect(404);
+});
+
+it('retains an owner and a workspace administrator during competing removals', async () => {
+  const admin = await seed(adminEmail, 'admin'),
+    member = await seed(email, 'member');
+  const c = await cookie(adminEmail);
+  const workspace = await ctx.http
+    .post('/v1/workspaces')
+    .set('Cookie', c)
+    .send({ name: 'Concurrent changes' })
+    .expect(201);
+  const workspaceId: string = workspace.body.id;
+  const wsMembers = '/v1/workspaces/' + workspaceId + '/members';
+  await ctx.http
+    .post(wsMembers)
+    .set('Cookie', c)
+    .send({ userId: member.id, role: 'admin' })
+    .expect(201);
+  const board = await ctx.http
+    .post('/v1/boards')
+    .set('Cookie', c)
+    .send({ workspaceId, name: 'Board' })
+    .expect(201);
+  const members = '/v1/boards/' + board.body.id + '/members';
+  await ctx.http
+    .post(members)
+    .set('Cookie', c)
+    .send({ userId: member.id, role: 'owner' })
+    .expect(201);
+  for (const path of [members, wsMembers]) {
+    const results = await Promise.all(
+      [admin, member].map(({ id }) =>
+        ctx.http.delete(path + '/' + id).set('Cookie', c),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([204, 409]);
+    expect(
+      (await ctx.http.get(path).set('Cookie', c).expect(200)).body.items,
+    ).toHaveLength(1);
+  }
 });

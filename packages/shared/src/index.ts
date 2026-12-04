@@ -1,3 +1,4 @@
+import { domainIdSchema } from './access.js';
 import { z } from 'zod';
 
 export const errorCodeSchema = z.enum([
@@ -52,3 +53,7 @@ export const resetLinkResponseSchema = z.object({
 });
 export type ResetLinkResponse = z.infer<typeof resetLinkResponseSchema>;
 export * from './columns.js';
+export * from './access.js';
+export const boardListQuerySchema = paginationQuerySchema.extend({
+  workspaceId: domainIdSchema,
+});
