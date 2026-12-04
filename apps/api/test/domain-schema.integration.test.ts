@@ -72,7 +72,18 @@ async function fixture(tx: Tx) {
     bucket: 'test',
     key: randomUUID(),
   });
-  return { board, other, itemData, valueData, fileData };
+  const otherComment = async () => {
+    const otherGroup = await tx.group.create({
+      data: { boardId: other.id, name: 'Group', position: 'a0' },
+    });
+    const otherItem = await tx.item.create({
+      data: { ...itemData, boardId: other.id, groupId: otherGroup.id },
+    });
+    return tx.comment.create({
+      data: { itemId: otherItem.id, authorId: user.id, body: 'Comment' },
+    });
+  };
+  return { board, other, itemData, valueData, fileData, otherComment };
 }
 
 // A successful callback rolls back too, so neither passing nor failing cases leave fixtures.
@@ -125,6 +136,46 @@ it('rejects a file that omits its board to bypass the composite keys', async () 
       });
     }),
   ).rejects.toThrow(/File_attachment_board_check/);
+});
+
+it('rejects a file attached to an item and to a comment on another board', async () => {
+  await expect(
+    withBoards(async (tx, f) => {
+      const data = await f.fileData(f.board.id);
+      const commentId = (await f.otherComment()).id;
+      await tx.file.create({
+        data: { ...data, columnId: undefined, commentId },
+      });
+    }),
+  ).rejects.toThrow(/File_attachment_parent_check/);
+});
+
+it('rejects a column file attached to a comment instead of an item', async () => {
+  await expect(
+    withBoards(async (tx, f) => {
+      const data = await f.fileData(f.board.id);
+      const commentId = (await f.otherComment()).id;
+      await tx.file.create({
+        data: { ...data, itemId: undefined, commentId },
+      });
+    }),
+  ).rejects.toThrow(/File_attachment_(parent|board)_check/);
+});
+
+it('accepts a comment-only attachment without a board', async () => {
+  await withBoards(async (tx, f) => {
+    const data = await f.fileData(f.board.id);
+    const commentId = (await f.otherComment()).id;
+    await tx.file.create({
+      data: {
+        ...data,
+        boardId: null,
+        itemId: undefined,
+        columnId: undefined,
+        commentId,
+      },
+    });
+  });
 });
 
 it('accepts an item, column value and file on the same board', async () => {

@@ -299,8 +299,9 @@ model Comment {
 
 model File {
   id         String     @id @default(uuid()) @db.Uuid
-  // Composite FKs enforce a shared board; a SQL CHECK requires boardId for item/column
-  // references (NULL would skip FK validation) but permits comment-only attachments without it.
+  // A file has exactly one parent: an item (optionally in a files column) or a comment (SQL CHECK).
+  // Composite FKs keep item/column on boardId; the CHECK requires boardId exactly for item
+  // attachments (NULL would skip FK validation). Comment attachments carry no board.
   boardId    String?    @db.Uuid
   itemId     String?    @db.Uuid
   item       Item?      @relation(fields: [itemId, boardId], references: [id, boardId], onDelete: Restrict)

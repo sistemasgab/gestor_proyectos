@@ -64,6 +64,8 @@ A user can run the reference board end to end in the local environment: groups, 
 - 2026-12-04: T1b hardened board-scoped item, value, and file references and indexed file lookups. Migration `20261204010000_phase1_integrity` deployed to `gab_test` and `gab` with no Prisma drift. Three cross-board cases failed before the change; all seven domain integration tests now pass.
 - T1b commit `9627466`; File same-board via nullable `boardId` + composite FKs + CHECK (`boardId` required iff `itemId` or `columnId`). Parent checks: `CI=1 pnpm test` 7/7 tasks; migration only swaps FKs and adds constraints/indexes. Assess on `3a6b0ee..9627466`: medium, `under_budget` (review pending in slice, not due).
 
+- 2026-12-04: PR #2 review comment (Major): a file could reference an item on board A and a comment on board B. User decision: a file has exactly one parent (item or comment), per PLAN :201. Migration `20261204020000_file_single_parent` replaces the File CHECKs (`num_nonnulls(itemId, commentId) = 1`; `boardId` iff item; column requires item). Route inline (one migration + one test file). RED: 2 new rejection tests failed → GREEN 10/10; no drift on `gab`/`gab_test`; lint/typecheck/format 0; `CI=1 pnpm test` 7/7 tasks.
+
 ## Next step
 
-PR for T1 + T1b to `main` (human approval); then T2 (authorization core + workspaces/boards API).
+PR #2 (T1 + T1b + file single parent) to `main` (human approval); then T2 (authorization core + workspaces/boards API).
