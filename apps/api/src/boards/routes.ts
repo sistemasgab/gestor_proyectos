@@ -1,3 +1,4 @@
+import { successorOwners } from '../access/ownership.js';
 import { send } from '../access/response.js';
 import { getPrismaClient } from '@gab/db';
 import {
@@ -21,6 +22,7 @@ import {
   forbidden,
   missing,
   mutate,
+  createMembership,
   visibleBoards,
   workspaceAccess,
 } from '../access/index.js';
@@ -114,7 +116,13 @@ boards.patch('/:boardId', async (req, res) => {
 boards.delete('/:boardId', async (req, res) => {
   const id = domainIdSchema.parse(req.params.boardId);
   await mutate(async (db) => {
-    await boardAccess(db, res.locals.user, id, 'board.archive');
+    const { board } = await boardAccess(
+      db,
+      res.locals.user,
+      id,
+      'board.archive',
+    );
+    if (board.archivedAt) return;
     await db.board.update({ where: { id }, data: { archivedAt: new Date() } });
   });
   res.sendStatus(204);
@@ -165,7 +173,9 @@ boards.post('/:boardId/members', async (req, res) => {
         }))
       )
         throw conflict('User must belong to the workspace');
-      return db.boardMember.create({ data: { boardId, ...member } });
+      return createMembership(
+        db.boardMember.create({ data: { boardId, ...member } }),
+      );
     }),
   );
 });
@@ -188,10 +198,10 @@ for (const method of ['patch', 'delete'] as const)
           ? boardMemberRoleSchema.parse(req.body).role
           : undefined;
       if (member.role === 'owner' && role !== 'owner') {
+        const owners = successorOwners(board.workspaceId, userId);
         const successor = await db.boardMember.findFirst({
-          where: { boardId, role: 'owner', NOT: { userId } },
-          orderBy: { userId: 'asc' },
-          select: { userId: true },
+          ...owners,
+          where: { ...owners.where, boardId },
         });
         if (!successor) throw conflict('Board must retain an owner');
         if (board.ownerId === userId)

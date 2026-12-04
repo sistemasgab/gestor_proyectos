@@ -1,3 +1,4 @@
+import { revokeWorkspaceBoardAccess } from '../access/ownership.js';
 import { send } from '../access/response.js';
 import { getPrismaClient } from '@gab/db';
 import {
@@ -18,6 +19,7 @@ import {
   forbidden,
   missing,
   mutate,
+  createMembership,
   workspaceAccess,
 } from '../access/index.js';
 import { page, pageQuery } from '../access/page.js';
@@ -129,7 +131,9 @@ workspaces.post('/:workspaceId/members', async (req, res) => {
         }))
       )
         throw missing();
-      return db.workspaceMember.create({ data: { workspaceId, ...member } });
+      return createMembership(
+        db.workspaceMember.create({ data: { workspaceId, ...member } }),
+      );
     }),
   );
 });
@@ -152,6 +156,8 @@ for (const method of ['patch', 'delete'] as const)
         method === 'patch'
           ? workspaceMemberRoleSchema.parse(req.body).role
           : undefined;
+      if (method === 'delete')
+        await revokeWorkspaceBoardAccess(db, workspaceId, userId);
       if (
         member.role === 'admin' &&
         role !== 'admin' &&

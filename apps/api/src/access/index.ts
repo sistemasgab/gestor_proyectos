@@ -37,24 +37,44 @@ function isWriteConflict(error: unknown): boolean {
   );
 }
 
+function prismaCode(error: unknown) {
+  return error && typeof error === 'object' && 'code' in error
+    ? error.code
+    : undefined;
+}
+
+export async function createMembership<T>(creation: Promise<T>) {
+  try {
+    return await creation;
+  } catch (error) {
+    if (prismaCode(error) === 'P2002')
+      throw conflict('Membership already exists');
+    throw error;
+  }
+}
+
+type Operation<T> = (db: AccessDb) => Promise<T>;
+function serializable<T>(operation: Operation<T>) {
+  return getPrismaClient().$transaction(operation, {
+    isolationLevel: 'Serializable',
+  });
+}
 // Membership and archive checks must share a serial order with the mutation.
 // Retry write conflicts from simultaneous last-owner/administrator changes.
 export async function mutate<T>(
-  operation: (db: AccessDb) => Promise<T>,
+  operation: Operation<T>,
+  run: (operation: Operation<T>) => Promise<T> = serializable,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await getPrismaClient().$transaction(operation, {
-        isolationLevel: 'Serializable',
-      });
+      return await run(operation);
     } catch (error) {
-      const code =
-        error && typeof error === 'object' && 'code' in error
-          ? error.code
-          : undefined;
-      if (isWriteConflict(error) && attempt < 2) continue;
-      if (isWriteConflict(error)) throw conflict('Concurrent change; retry');
-      if (code === 'P2002') throw conflict('Membership already exists');
+      if (isWriteConflict(error)) {
+        if (attempt < 2) continue;
+        throw conflict('Concurrent change; retry');
+      }
+      const code = prismaCode(error);
+      if (code === 'P2002') throw conflict('Unique constraint conflict');
       if (code === 'P2025') throw missing();
       throw error;
     }
@@ -121,7 +141,10 @@ export async function boardAccess(
     throw missing();
   const capabilities = boardCapabilities[role];
   if (!capabilities.includes(action)) throw forbidden();
-  if (action !== 'board.view') {
+  // DELETE requests board.archive without a patch; repeating it performs no write.
+  const alreadyArchived =
+    action === 'board.archive' && !patch && board.archivedAt;
+  if (action !== 'board.view' && !alreadyArchived) {
     assertWritable(workspace.archivedAt);
     assertWritable(
       board.archivedAt,
@@ -130,6 +153,8 @@ export async function boardAccess(
   }
   return { board, role, workspaceRole, capabilities };
 }
+// Match boardAccess visibility, except lists omit archived boards even for owners,
+// who may still read them by id.
 export function visibleBoards(actor: SessionUser) {
   return {
     archivedAt: null,

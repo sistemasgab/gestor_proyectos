@@ -245,6 +245,8 @@ export const openapi = {
         {
           $id: 'urn:gab:api:' + name,
           ...z.toJSONSchema(schema, {
+            // CreateBoard defaults visibility on output; callers may omit it on input.
+            // Other registered request bodies have identical input and output contracts.
             io: name === 'CreateBoard' ? 'input' : 'output',
           }),
         },

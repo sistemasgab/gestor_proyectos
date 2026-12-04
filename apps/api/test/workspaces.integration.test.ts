@@ -1,0 +1,156 @@
+import { expect, it } from 'vitest';
+import {
+  adminEmail,
+  email,
+  seed,
+  cookie,
+  ctx,
+  db,
+  ownedBoardFixture,
+} from './support/integration.js';
+it('manages workspace membership without exposing companies or removing their last admin', async () => {
+  const root = await seed(adminEmail, 'admin');
+  const other = await seed(email, 'member');
+  const a = await cookie(adminEmail),
+    b = await cookie(email);
+  const list = '/v1/workspaces';
+  await ctx.http.post(list).set('Cookie', b).send({ name: 'X' }).expect(403);
+  const { body: space } = await ctx.http
+    .post(list)
+    .set('Cookie', a)
+    .send({ name: 'Company' })
+    .expect(201);
+  const path = list + '/' + space.id,
+    members = path + '/members';
+  expect(
+    (await ctx.http.get(list).set('Cookie', b).expect(200)).body.items,
+  ).toEqual([]);
+  await ctx.http.get(members).set('Cookie', b).expect(404);
+  await ctx.http
+    .patch(members + '/' + root.id)
+    .set('Cookie', a)
+    .send({ role: 'member' })
+    .expect(409);
+  await ctx.http
+    .delete(members + '/' + root.id)
+    .set('Cookie', a)
+    .expect(409);
+  await ctx.http
+    .post(members)
+    .set('Cookie', a)
+    .send({ userId: other.id, role: 'member' })
+    .expect(201);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ name: 'Denied' })
+    .expect(403);
+  await ctx.http
+    .patch(members + '/' + other.id)
+    .set('Cookie', a)
+    .send({ role: 'admin' })
+    .expect(200);
+  await ctx.http.get(members).set('Cookie', b).expect(200);
+  await ctx.http
+    .delete(members + '/' + root.id)
+    .set('Cookie', b)
+    .expect(204);
+  expect(
+    (await ctx.http.get(list).set('Cookie', a).expect(200)).body.items.map(
+      (x: { id: string }) => x.id,
+    ),
+  ).toContain(space.id);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ name: 'Renamed', archived: true })
+    .expect(200);
+  expect(
+    (await ctx.http.get(list).set('Cookie', a).expect(200)).body.items,
+  ).toEqual([]);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ name: 'Blocked' })
+    .expect(409);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', b)
+    .send({ archived: false })
+    .expect(200);
+  await ctx.http
+    .patch(members + '/bad')
+    .set('Cookie', b)
+    .send({ role: 'admin' })
+    .expect(400);
+});
+
+it('blocks workspace removal and lists boards needing an ownership transfer', async () => {
+  const { member, workspace, board, session } = await ownedBoardFixture();
+  const stale = await seed('former@test.local', 'member');
+  await db.boardMember.create({
+    data: { boardId: board.id, userId: stale.id, role: 'owner' },
+  });
+  const result = await ctx.http
+    .delete(`/v1/workspaces/${workspace.id}/members/${member.id}`)
+    .set('Cookie', session)
+    .expect(409);
+  expect(result.body).toMatchObject({
+    code: 'LAST_BOARD_OWNER',
+    details: [{ id: board.id, name: board.name }],
+  });
+  expect(
+    await db.workspaceMember.count({
+      where: { workspaceId: workspace.id, userId: member.id },
+    }),
+  ).toBe(1);
+  expect(
+    await db.boardMember.count({ where: { boardId: board.id, role: 'owner' } }),
+  ).toBe(2);
+  expect(
+    await db.board.findUniqueOrThrow({ where: { id: board.id } }),
+  ).toMatchObject({ ownerId: member.id });
+});
+
+it('removes board roles permanently and transfers the primary owner to a co-owner', async () => {
+  const { admin, member, workspace, board, session } =
+    await ownedBoardFixture();
+  await db.boardMember.create({
+    data: { boardId: board.id, userId: admin.id, role: 'owner' },
+  });
+  await db.board.create({
+    data: {
+      workspaceId: workspace.id,
+      name: 'Another board',
+      ownerId: admin.id,
+      members: {
+        create: [
+          { userId: admin.id, role: 'owner' },
+          { userId: member.id, role: 'editor' },
+        ],
+      },
+    },
+  });
+  const path = `/v1/workspaces/${workspace.id}/members`;
+  await ctx.http
+    .delete(path + '/' + member.id)
+    .set('Cookie', session)
+    .expect(204);
+  expect(
+    await db.boardMember.count({
+      where: { userId: member.id, board: { workspaceId: workspace.id } },
+    }),
+  ).toBe(0);
+  expect(
+    await db.board.findUniqueOrThrow({ where: { id: board.id } }),
+  ).toMatchObject({ ownerId: admin.id });
+  await ctx.http
+    .post(path)
+    .set('Cookie', session)
+    .send({ userId: member.id, role: 'member' })
+    .expect(201);
+  await ctx.http
+    .get('/v1/boards/' + board.id)
+    .set('Cookie', await cookie(email))
+    .expect(404);
+});
