@@ -10,20 +10,31 @@ datasource db {
 }
 
 model User {
-  id            String    @id
+  id            String        @id
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String        @unique
+  emailVerified Boolean       @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  role          String?   @default("member")
-  banned        Boolean?  @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  role          String?       @default("member")
+  banned        Boolean?      @default(false)
   banReason     String?
   banExpires    DateTime?
   sessions      Session[]
   activities    ActivityLog[]
   accounts      Account[]
+
+  workspaceMemberships   WorkspaceMember[]
+  ownedBoards            Board[]
+  boardMemberships       BoardMember[]
+  createdItems           Item[]
+  updatedValues          ColumnValue[]
+  comments               Comment[]
+  uploadedFiles          File[]
+  notifications          Notification[]    @relation("Recipient")
+  triggeredNotifications Notification[]    @relation("Actor")
+  preference             UserPreference?
 
   @@map("user")
 }
@@ -98,4 +109,239 @@ model ActivityLog {
 
   @@index([entityType, entityId, createdAt])
   @@map("activityLog")
+}
+
+enum WorkspaceRole {
+  admin
+  member
+}
+
+enum BoardVisibility {
+  private
+  workspace
+}
+
+enum BoardRole {
+  owner
+  editor
+  commenter
+  viewer
+}
+
+enum ColumnType {
+  text
+  long_text
+  status
+  people
+  date
+  number
+  dropdown
+  files
+}
+
+enum FileStatus {
+  pending
+  ready
+}
+
+enum NotificationType {
+  assigned
+  commented
+}
+
+// Archive domain content rather than deleting it. On hard deletion:
+// Restrict preserves Board workspace/owner, Group and Column board, Item board/group/parent/creator,
+// Comment item/author, File item/column/comment/uploader, and ActivityLog actor.
+// Cascade removes dependent memberships (either parent), values (item/column), notifications
+// (recipient/item/comment), and user preferences, sessions and accounts (user).
+// SetNull preserves ColumnValue and Notification when their optional updater or actor is deleted.
+model Workspace {
+  id         String            @id @default(uuid()) @db.Uuid
+  name       String
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  archivedAt DateTime?
+  members    WorkspaceMember[]
+  boards     Board[]
+}
+
+model WorkspaceMember {
+  workspaceId String        @db.Uuid
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        WorkspaceRole
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@id([workspaceId, userId])
+}
+
+model Board {
+  id          String          @id @default(uuid()) @db.Uuid
+  workspaceId String          @db.Uuid
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  name        String
+  description String?
+  visibility  BoardVisibility @default(private)
+  ownerId     String
+  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  archivedAt  DateTime?
+  members     BoardMember[]
+  groups      Group[]
+  columns     Column[]
+  items       Item[]
+}
+
+model BoardMember {
+  boardId   String    @db.Uuid
+  board     Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      BoardRole
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@id([boardId, userId])
+}
+
+model Group {
+  id         String    @id @default(uuid()) @db.Uuid
+  boardId    String    @db.Uuid
+  board      Board     @relation(fields: [boardId], references: [id], onDelete: Restrict)
+  name       String
+  color      String?
+  position   String
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  archivedAt DateTime?
+  items      Item[]
+
+  @@unique([id, boardId])
+  @@index([boardId, position])
+}
+
+model Column {
+  id         String        @id @default(uuid()) @db.Uuid
+  boardId    String        @db.Uuid
+  board      Board         @relation(fields: [boardId], references: [id], onDelete: Restrict)
+  title      String
+  type       ColumnType
+  settings   Json          @default("{}") @db.JsonB
+  position   String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  archivedAt DateTime?
+  values     ColumnValue[]
+  files      File[]
+
+  @@unique([id, boardId])
+  @@index([boardId, position])
+}
+
+model Item {
+  id            String         @id @default(uuid()) @db.Uuid
+  boardId       String         @db.Uuid
+  board         Board          @relation(fields: [boardId], references: [id], onDelete: Restrict)
+  groupId       String         @db.Uuid
+  group         Group          @relation(fields: [groupId, boardId], references: [id, boardId], onDelete: Restrict)
+  parentId      String?        @db.Uuid
+  parent        Item?          @relation("Subitems", fields: [parentId], references: [id], onDelete: Restrict)
+  subitems      Item[]         @relation("Subitems")
+  name          String
+  position      String
+  createdById   String
+  createdBy     User           @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  archivedAt    DateTime?
+  values        ColumnValue[]
+  comments      Comment[]
+  files         File[]
+  notifications Notification[]
+
+  @@unique([id, boardId])
+  @@index([groupId, position])
+  @@index([boardId])
+}
+
+model ColumnValue {
+  id          String   @id @default(uuid()) @db.Uuid
+  boardId     String   @db.Uuid
+  itemId      String   @db.Uuid
+  item        Item     @relation(fields: [itemId, boardId], references: [id, boardId], onDelete: Cascade)
+  columnId    String   @db.Uuid
+  column      Column   @relation(fields: [columnId, boardId], references: [id, boardId], onDelete: Cascade)
+  value       Json     @db.JsonB
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([itemId, columnId])
+}
+
+model Comment {
+  id            String         @id @default(uuid()) @db.Uuid
+  itemId        String         @db.Uuid
+  item          Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  authorId      String
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  body          String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  files         File[]
+  notifications Notification[]
+
+  @@index([itemId, createdAt])
+}
+
+model File {
+  id         String     @id @default(uuid()) @db.Uuid
+  // A file has exactly one parent: an item (optionally in a files column) or a comment (SQL CHECK).
+  // Composite FKs keep item/column on boardId; the CHECK requires boardId exactly for item
+  // attachments (NULL would skip FK validation). Comment attachments carry no board.
+  boardId    String?    @db.Uuid
+  itemId     String?    @db.Uuid
+  item       Item?      @relation(fields: [itemId, boardId], references: [id, boardId], onDelete: Restrict)
+  columnId   String?    @db.Uuid
+  column     Column?    @relation(fields: [columnId, boardId], references: [id, boardId], onDelete: Restrict)
+  commentId  String?    @db.Uuid
+  comment    Comment?   @relation(fields: [commentId], references: [id], onDelete: Restrict)
+  uploaderId String
+  uploader   User       @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  name       String
+  mimeType   String
+  size       Int
+  bucket     String
+  key        String     @unique
+  status     FileStatus @default(pending)
+  createdAt  DateTime   @default(now())
+
+  @@index([itemId, columnId])
+  @@index([commentId])
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  recipientId String
+  recipient   User             @relation("Recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  actorId     String?
+  actor       User?            @relation("Actor", fields: [actorId], references: [id], onDelete: SetNull)
+  itemId      String?          @db.Uuid
+  item        Item?            @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  commentId   String?          @db.Uuid
+  comment     Comment?         @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@index([recipientId, readAt, createdAt])
+}
+
+model UserPreference {
+  userId             String  @id
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notificationEmails Boolean @default(true)
 }

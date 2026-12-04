@@ -51,3 +51,4 @@ export const resetLinkResponseSchema = z.object({
   expiresAt: z.iso.datetime(),
 });
 export type ResetLinkResponse = z.infer<typeof resetLinkResponseSchema>;
+export * from './columns.js';

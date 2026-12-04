@@ -1,0 +1,72 @@
+# Feature: Phase 1 — Usable MVP
+
+Locator: `odd/tasks/fase-1-mvp.md` · Engram mirror: `odd/fase-1-mvp/tasks`
+Source of truth for scope: `PLAN.md` §14 "Fase 1" (lines 421-437), plus §4 data model (:138-205), §5 permissions (:254-261), §7 API (:265-289), §10 files (:327-337), §11 tests (:341-364), §16 open decisions (:488-503).
+
+## Objective
+
+Operate a board equivalent to monday's _Departamento de sistemas_ (groups, assignee, status, priority, date, notes, files and comments) without monday — locally first; demo deploy (Phase 0 T10) stays pending by user choice.
+
+## Done when (from PLAN.md:437 + :413)
+
+A user can run the reference board end to end in the local environment: groups, assignee, status, priority, date, notes, files and comments. Core logic has automated tests, and one manual pass of the main flow is recorded.
+
+## Decisions
+
+- Multi-company (PLAN pendiente #4, user 2026-12-04): one instance, shared users; each company is a `Workspace` with `WorkspaceMember`; users only see boards of workspaces they belong to; a user may belong to several workspaces.
+- Notifications (PLAN pendiente #1, user 2026-12-04): in-app (bell) **and** email on assignment and comment; email is async best-effort through the existing `EmailSender` port with a per-user opt-out.
+- Defaults (proposed by parent, confirmed by user 2026-12-04):
+  - IDs: Postgres `uuid` for every domain table (matches `ActivityLog`).
+  - Ordering: fractional-index string `position` for groups (per board) and items (per group), so drag and drop updates one row.
+  - Pagination: cursor-based on list endpoints.
+  - Assignee: the "people" column type; its JSONB value is an array of user ids. "Responsable" in the reference board is a people column.
+  - Deletion: boards and items are archived (`archivedAt`), not hard-deleted, in Phase 1 (avoids orphaned R2 objects, PLAN pendiente #8).
+  - Board role matrix: owner = everything incl. columns, members, archive board; editor = groups, items, values, comments, files; commenter = view + comment; viewer = view. Global admin can manage every workspace and board.
+  - Workspace roles: `admin | member`; workspace members can create boards in that workspace.
+  - Files: 25 MB max; common documents and images only (exact MIME list in `packages/shared`).
+  - Real time: refetch on mutate plus a gentle poll of the open board (PLAN :323).
+  - Local S3: choose a pullable S3-compatible emulator in the files task (MinIO image is no longer pullable); CI unit tests use an S3 double (PLAN :345).
+
+## Constraints
+
+- Stack fixed in PLAN.md §2. Code, identifiers, comments, docs in English; UI and email copy in neutral Spanish ("usted").
+- Use `127.0.0.1`, never `localhost`. Mailpit only; no real email, R2 or production DB from local/CI.
+- Every change ships as its own branch + PR to `main`; a human approves and merges (ruleset on `main`: 1 approval + `check` green + up to date).
+
+## Delivery
+
+- Forecast: ~6,000+ authored changed lines → well over ~400; each task is one PR slice to `main` (stacked-to-main), opened by Claude, merged by a human.
+- Writer: Codex CLI (`codex exec`) as bounded writer per task when suitable; Claude orchestrates and verifies.
+
+## Tasks
+
+- [x] T1 Data model + migration: Workspace, WorkspaceMember, Board, BoardMember, Group, Column, Item (`parentId` nullable, unused), ColumnValue (JSONB, unique item+column), Comment, File, Notification (+ user notification-email preference); indexes from PLAN :205; Zod schemas per column type in `packages/shared`. Check: migrate deploy, Prisma validate, shared unit tests.
+- [ ] T2 Authorization core + workspaces/boards API: permission matrix (shared + API), workspaces CRUD + members, boards CRUD/archive + members. Check: Supertest incl. permission denials.
+- [ ] T3 Groups, columns and items API: create, rename, reorder (fractional), move item between groups, archive. Check: Supertest.
+- [ ] T4 Column values + item listing: `PATCH /v1/items/:itemId/columns/:columnId` validated per type; list items with filters and grouping translated to parameterized SQL; cursor pagination. Check: Vitest (filter translation) + Supertest.
+- [ ] T5 Comments + minimal activity log writes for item changes. Check: Supertest.
+- [ ] T6 Notifications: create on assign/comment, in-app list + mark read, email via `EmailSender` with opt-out. Check: Supertest + Mailpit.
+- [ ] T7 Files: local S3 emulator in compose, presigned upload + confirm + download, limits from `shared`. Check: Vitest (S3 double) + integration against the emulator.
+- [ ] T8 Web: workspace/board navigation and board table (TanStack Table) with groups. Check: RTL + MSW.
+- [ ] T9 Web: cell editors per column type + item detail panel. Check: RTL + MSW.
+- [ ] T10 Web: filters, grouping and drag-and-drop reorder (dnd-kit). Check: RTL + MSW.
+- [ ] T11 Web: comments, files and notifications bell. Check: RTL + MSW.
+- [ ] T12 Reference board seed ("Departamento de sistemas") + Playwright E2E of the main flow + recorded manual pass. Check: Playwright locally.
+
+## Progress
+
+- 2026-12-04: PLAN mapped (read-only explorer). User chose local-first (Phase 1 before T10 demo), Workspace per company, and in-app + email notifications. Feature document created on `feat/fase-1-t1-data-model`.
+
+- 2026-12-04: T1 done by Codex (`done`), route delegated (2+ non-trivial files). Migration `20261204000000_phase1_domain` (Prisma-generated DDL + hand-added File parent CHECK), deployed to `gab` and `gab_test`, `prisma migrate diff` reports no drift. `packages/shared/src/columns.ts`: enum schemas, per-type settings/value schemas, `parseColumnValue` with settings cross-checks, file limits (25 MB, no SVG). RED: 17 new shared tests failed before implementation → GREEN. DB constraint tests (unique item+column, File CHECK) in `apps/api/test/domain-schema.integration.test.ts`; API DB test files run serially; auth suite truncation updated. Referential actions: required authors `Restrict`, optional actors/updaters `SetNull`, memberships/preferences/values/notifications cascade with their owner. Parent checks: lint 0, typecheck 0, format 0, `CI=1 pnpm test` 7/7 tasks (shared 24, web 27, db 4, api 73); migration has no DROP and does not alter Better Auth tables.
+- T2 handoff: enforce workspace membership before board access; create board + owner membership in one transaction.
+- T1 review (`3a6b0ee`): risk `high`, consent granted, 4 lenses, approved without correction, acknowledged (lineage `review-30bc1d1f65ab1ddd`). Non-blocking findings R3-001 (cross-board references allowed), R4-001 (File parent indexes), R2-001 (referential-action comment mismatch), R2-002 (`files` value rejection undocumented) → all addressed in T1b.
+
+- 2026-12-04: T1b hardened board-scoped item, value, and file references and indexed file lookups. Migration `20261204010000_phase1_integrity` deployed to `gab_test` and `gab` with no Prisma drift. Three cross-board cases failed before the change; all seven domain integration tests now pass.
+- T1b commit `9627466`; File same-board via nullable `boardId` + composite FKs + CHECK (`boardId` required iff `itemId` or `columnId`). Parent checks: `CI=1 pnpm test` 7/7 tasks; migration only swaps FKs and adds constraints/indexes. Assess on `3a6b0ee..9627466`: medium, `under_budget` (review pending in slice, not due).
+
+- 2026-12-04: PR #2 review comment (Major): a file could reference an item on board A and a comment on board B. User decision: a file has exactly one parent (item or comment), per PLAN :201. Migration `20261204020000_file_single_parent` replaces the File CHECKs (`num_nonnulls(itemId, commentId) = 1`; `boardId` iff item; column requires item). Route inline (one migration + one test file). RED: 2 new rejection tests failed → GREEN 10/10; no drift on `gab`/`gab_test`; lint/typecheck/format 0; `CI=1 pnpm test` 7/7 tasks.
+- 2026-12-04: PR #2 review comment: make the File constraint swap atomic. Verified valid by probe: Prisma `migrate deploy` does not wrap a migration in a transaction (a failing second statement left the first table created); with explicit `BEGIN`/`COMMIT` a failure rolls back fully and a success is recorded. Added `BEGIN`/`COMMIT` to `20261204020000_file_single_parent` (unmerged; local `_prisma_migrations` checksums refreshed on `gab`/`gab_test`). Fresh-database deploy + no drift; `CI=1 pnpm test` 7/7 tasks. Note: earlier migrations are also non-atomic; follow-up for future multi-statement migrations: wrap in `BEGIN`/`COMMIT`.
+
+## Next step
+
+PR #2 (T1 + T1b + file single parent) to `main` (human approval); then T2 (authorization core + workspaces/boards API).

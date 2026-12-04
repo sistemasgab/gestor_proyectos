@@ -75,7 +75,7 @@ beforeAll(() => {
 }, 60000);
 beforeEach(async () => {
   await db.$executeRawUnsafe(
-    'TRUNCATE TABLE "activityLog","session","account","verification","rateLimit","user"',
+    'TRUNCATE TABLE "activityLog","session","account","verification","rateLimit","user" CASCADE',
   );
   logs = '';
   fake.outbox.length = 0;
