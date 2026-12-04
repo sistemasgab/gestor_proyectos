@@ -6,11 +6,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "seed:admin": "tsx src/auth/seed-admin.ts"
+    "seed:admin": "tsx --env-file-if-exists=.env src/auth/seed-admin.ts"
   },
   "dependencies": {
     "@gab/shared": "workspace:*",

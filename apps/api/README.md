@@ -4,10 +4,22 @@ The server always starts with database-backed Better Auth. It fails before liste
 
 ## Run locally
 
-1. Start the local services described in the root README. Supply the variables below in your shell; use Mailpit, never Resend, for local runs.
+1. Start the local services described in the root README. Supply the variables below in your shell or in `apps/api/.env` (git-ignored; `dev` and `seed:admin` load it when present, shell values win); use Mailpit, never Resend, for local runs. For `pnpm dev` (web proxy defaults to port 4000), a working `apps/api/.env` is:
+
+   ```dotenv
+   PORT=4000
+   DATABASE_URL=postgresql://gab:gab@127.0.0.1:55433/gab
+   BETTER_AUTH_SECRET=<output of: openssl rand -hex 32>
+   BETTER_AUTH_URL=http://127.0.0.1:5173
+   WEB_URL=http://127.0.0.1:5173
+   EMAIL_TRANSPORT=smtp
+   SMTP_HOST=127.0.0.1
+   SMTP_PORT=1025
+   ```
+
 2. Run `pnpm --filter @gab/db db:deploy` with the direct database URL, then `pnpm --filter @gab/api... build`.
 3. Provision a local admin: supply `ADMIN_EMAIL`, `ADMIN_NAME`, and `ADMIN_PASSWORD` and run `pnpm --filter @gab/api seed:admin`. Use a fictitious address ending in `@test.local`. The seed hashes the password, verifies the email and does not change an existing admin's password. It refuses production and never promotes an existing member.
-4. Run `pnpm --filter @gab/api start`. Check `GET /health`, then sign in at `POST /api/auth/sign-in/email`. Browser requests must come from a trusted origin; include cookies when calling `GET /v1/me`.
+4. Run `pnpm --filter @gab/api dev` (loads `apps/api/.env`) or `pnpm --filter @gab/api start` (built output; does not load `.env`, so export the variables first). Check `GET /health`, then sign in at `POST /api/auth/sign-in/email`. Browser requests must come from a trusted origin; include cookies when calling `GET /v1/me`.
 
 | Variable                          | Purpose                                                                                                                                                     |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
