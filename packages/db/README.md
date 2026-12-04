@@ -18,4 +18,4 @@ From the repository root, run `pnpm --filter @gab/db <command>`:
 | `db:migrate`  | Create and apply a migration on a development database |
 | `db:deploy`   | Apply existing migrations on a deployment database     |
 
-Only authentication tables are defined. Email OTP uses verification records. When wiring Better Auth, configure the admin plugin's default role as `member` rather than its built-in `user`.
+Phase 1 adds workspace and board data alongside the authentication and activity tables. Email OTP uses verification records. When wiring Better Auth, configure the admin plugin's default role as `member` rather than its built-in `user`.
