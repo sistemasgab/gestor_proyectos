@@ -1,0 +1,53 @@
+import { z } from 'zod';
+
+export const errorCodeSchema = z.enum([
+  'VALIDATION_ERROR',
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'RATE_LIMITED',
+  'CONFLICT',
+  'INTERNAL_ERROR',
+]);
+export type ErrorCode = z.infer<typeof errorCodeSchema>;
+
+export const apiErrorSchema = z.object({
+  code: errorCodeSchema,
+  message: z.string().min(1),
+  details: z.json().optional(),
+});
+export type ApiError = z.infer<typeof apiErrorSchema>;
+
+export const accountRoleSchema = z.enum(['admin', 'member']);
+export type AccountRole = z.infer<typeof accountRoleSchema>;
+
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
+export type Email = z.infer<typeof emailSchema>;
+
+// Pending policy decision #5: minimum length for newly set passwords.
+export const MIN_PASSWORD_LENGTH = 12;
+export const passwordSchema = z.string().min(MIN_PASSWORD_LENGTH);
+export type Password = z.infer<typeof passwordSchema>;
+
+const cursor = z.string().min(1).max(2048);
+export const paginationQuerySchema = z.object({
+  cursor: cursor.optional(),
+  limit: z
+    .union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
+    .pipe(z.int().min(1).max(100))
+    .default(25),
+});
+export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+
+export function paginatedResponseSchema<T extends z.ZodType>(item: T) {
+  return z.object({ items: z.array(item), nextCursor: cursor.nullable() });
+}
+export type PaginatedResponse<T extends z.ZodType> = z.infer<
+  ReturnType<typeof paginatedResponseSchema<T>>
+>;
+
+export const resetLinkResponseSchema = z.object({
+  url: z.url({ protocol: /^https?$/ }),
+  expiresAt: z.iso.datetime(),
+});
+export type ResetLinkResponse = z.infer<typeof resetLinkResponseSchema>;

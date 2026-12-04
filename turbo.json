@@ -1,0 +1,82 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "lint": {},
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "test": {},
+    "dev": {
+      "persistent": true,
+      "cache": false
+    },
+    "@gab/db#db:generate": {
+      "inputs": ["prisma/schema.prisma", "prisma7.config.ts", "package.json"],
+      "outputs": ["src/generated/prisma/**"]
+    },
+    "@gab/db#build": {
+      "dependsOn": ["^build", "db:generate"],
+      "outputs": ["dist/**"]
+    },
+    "@gab/db#typecheck": {
+      "dependsOn": ["^build", "db:generate"]
+    },
+    "@gab/db#test": {
+      "dependsOn": ["db:generate"]
+    },
+    "@gab/api#test": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["TEST_DATABASE_URL", "CI"]
+    },
+    "@gab/api#dev": {
+      "dependsOn": ["^build"],
+      "persistent": true,
+      "cache": false,
+      "passThroughEnv": [
+        "PORT",
+        "NODE_ENV",
+        "LOG_LEVEL",
+        "SENTRY_DSN",
+        "DATABASE_URL",
+        "TRUSTED_ORIGINS",
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "WEB_URL",
+        "AUTH_RATE_LIMIT_MAX",
+        "RESET_LINK_TTL_MINUTES",
+        "RESET_LINK_RATE_LIMIT_MAX",
+        "AUTH_FRESH_AGE_SECONDS",
+        "EMAIL_TRANSPORT",
+        "EMAIL_FROM",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "RESEND_API_KEY"
+      ]
+    },
+    "@gab/web#test": {
+      "dependsOn": ["^build"]
+    },
+    "@gab/web#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "env": ["VITE_SENTRY_DSN"]
+    },
+    "@gab/web#dev": {
+      "dependsOn": ["^build"],
+      "persistent": true,
+      "cache": false,
+      "passThroughEnv": ["VITE_API_PROXY_TARGET", "VITE_SENTRY_DSN"]
+    }
+  },
+  "globalDependencies": [
+    "eslint.config.js",
+    "prettier.config.js",
+    "packages/config/eslint.js",
+    "packages/config/prettier.js"
+  ]
+}

@@ -1,0 +1,39 @@
+# GAB Project Manager
+
+This monorepo hosts tooling for GAB's internal project management system.
+Shared TypeScript, ESLint, and Prettier settings live in `packages/config`.
+
+## Getting started
+
+Use the latest Node.js 22 patch (`nvm install`) and pnpm 12.21.0. From the repository root, run:
+
+```sh
+pnpm install
+pnpm infra:up   # docker compose: Postgres 17 + Mailpit
+```
+
+### Local infrastructure
+
+| Service    | Host address                | Notes                                                        |
+| ---------- | --------------------------- | ------------------------------------------------------------ |
+| PostgreSQL | `127.0.0.1:55433`           | user/password `gab`/`gab`; databases `gab` (dev), `gab_test` |
+| Mailpit    | SMTP `1025`, web/API `8025` | catches every outgoing email; open <http://localhost:8025>   |
+
+Local environment values:
+
+```sh
+DATABASE_URL=postgresql://gab:gab@127.0.0.1:55433/gab
+DIRECT_URL=postgresql://gab:gab@127.0.0.1:55433/gab
+TEST_DATABASE_URL=postgresql://gab:gab@127.0.0.1:55433/gab_test
+EMAIL_TRANSPORT=smtp
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+```
+
+Use `127.0.0.1`, not `localhost`: on WSL `localhost` may reach a different server on the Windows host. Never point local or CI email at Resend. There is no S3/R2 emulator yet; it is chosen in Phase 1 with file uploads.
+
+## Commands
+
+- `pnpm lint` and `pnpm typecheck` check the workspace.
+- `pnpm format` formats files; `pnpm format:check` checks without writing.
+- `pnpm dev`, `pnpm build`, and `pnpm test` run matching package scripts as applications are added.

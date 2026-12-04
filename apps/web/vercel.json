@@ -1,0 +1,14 @@
+{
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://REPLACE-WITH-RAILWAY-API-HOST/api/:path*"
+    },
+    {
+      "source": "/v1/:path*",
+      "destination": "https://REPLACE-WITH-RAILWAY-API-HOST/v1/:path*"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

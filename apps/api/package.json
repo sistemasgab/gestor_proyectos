@@ -1,0 +1,43 @@
+{
+  "name": "@gab/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "seed:admin": "tsx src/auth/seed-admin.ts"
+  },
+  "dependencies": {
+    "@gab/shared": "workspace:*",
+    "@sentry/node": "11.23.0",
+    "cors": "2.8.6",
+    "express": "5.3.0",
+    "helmet": "8.3.0",
+    "nodemailer": "10.6.3",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "resend": "6.41.0",
+    "zod": "4.6.7",
+    "@gab/db": "workspace:*",
+    "better-auth": "1.7.29",
+    "@better-auth/prisma-adapter": "1.7.29"
+  },
+  "devDependencies": {
+    "@gab/config": "workspace:*",
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.6",
+    "@types/node": "^22",
+    "@types/nodemailer": "8.0.2",
+    "@types/supertest": "7.2.1",
+    "pino-pretty": "13.2.0",
+    "supertest": "7.3.2",
+    "tsx": "4.23.15",
+    "typescript": "^6.0",
+    "vitest": "5.1.2"
+  }
+}

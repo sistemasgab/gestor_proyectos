@@ -1,0 +1,11 @@
+node_modules
+dist
+.turbo
+coverage
+pnpm-lock.yaml
+PLAN.md
+odd/
+.atl/
+.impeccable/
+.husky/_/
+packages/db/src/generated/
