@@ -149,9 +149,12 @@ enum NotificationType {
   commented
 }
 
-// Archive domain records: restrict deletion of content and its required authors.
-// Memberships, preferences, values and notifications cannot outlive their subject.
-// Optional attribution is cleared instead of deleting the authored record.
+// Archive domain content rather than deleting it. On hard deletion:
+// Restrict preserves Board workspace/owner, Group and Column board, Item board/group/parent/creator,
+// Comment item/author, File item/column/comment/uploader, and ActivityLog actor.
+// Cascade removes dependent memberships (either parent), values (item/column), notifications
+// (recipient/item/comment), and user preferences, sessions and accounts (user).
+// SetNull preserves ColumnValue and Notification when their optional updater or actor is deleted.
 model Workspace {
   id         String            @id @default(uuid()) @db.Uuid
   name       String
@@ -216,6 +219,7 @@ model Group {
   archivedAt DateTime?
   items      Item[]
 
+  @@unique([id, boardId])
   @@index([boardId, position])
 }
 
@@ -233,6 +237,7 @@ model Column {
   values     ColumnValue[]
   files      File[]
 
+  @@unique([id, boardId])
   @@index([boardId, position])
 }
 
@@ -241,7 +246,7 @@ model Item {
   boardId       String         @db.Uuid
   board         Board          @relation(fields: [boardId], references: [id], onDelete: Restrict)
   groupId       String         @db.Uuid
-  group         Group          @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  group         Group          @relation(fields: [groupId, boardId], references: [id, boardId], onDelete: Restrict)
   parentId      String?        @db.Uuid
   parent        Item?          @relation("Subitems", fields: [parentId], references: [id], onDelete: Restrict)
   subitems      Item[]         @relation("Subitems")
@@ -257,16 +262,18 @@ model Item {
   files         File[]
   notifications Notification[]
 
+  @@unique([id, boardId])
   @@index([groupId, position])
   @@index([boardId])
 }
 
 model ColumnValue {
   id          String   @id @default(uuid()) @db.Uuid
+  boardId     String   @db.Uuid
   itemId      String   @db.Uuid
-  item        Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  item        Item     @relation(fields: [itemId, boardId], references: [id, boardId], onDelete: Cascade)
   columnId    String   @db.Uuid
-  column      Column   @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  column      Column   @relation(fields: [columnId, boardId], references: [id, boardId], onDelete: Cascade)
   value       Json     @db.JsonB
   updatedById String?
   updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
@@ -292,10 +299,13 @@ model Comment {
 
 model File {
   id         String     @id @default(uuid()) @db.Uuid
+  // Composite FKs enforce a shared board; a SQL CHECK requires boardId for item/column
+  // references (NULL would skip FK validation) but permits comment-only attachments without it.
+  boardId    String?    @db.Uuid
   itemId     String?    @db.Uuid
-  item       Item?      @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  item       Item?      @relation(fields: [itemId, boardId], references: [id, boardId], onDelete: Restrict)
   columnId   String?    @db.Uuid
-  column     Column?    @relation(fields: [columnId], references: [id], onDelete: Restrict)
+  column     Column?    @relation(fields: [columnId, boardId], references: [id, boardId], onDelete: Restrict)
   commentId  String?    @db.Uuid
   comment    Comment?   @relation(fields: [commentId], references: [id], onDelete: Restrict)
   uploaderId String
@@ -307,6 +317,9 @@ model File {
   key        String     @unique
   status     FileStatus @default(pending)
   createdAt  DateTime   @default(now())
+
+  @@index([itemId, columnId])
+  @@index([commentId])
 }
 
 model Notification {

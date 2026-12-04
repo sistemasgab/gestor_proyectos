@@ -63,6 +63,7 @@ export const columnValueSchemas = {
   dropdown: z.strictObject({
     optionIds: z.array(id).refine(unique, 'Duplicate option ID'),
   }),
+  // Files columns have no ColumnValue: attachments live in File with columnId.
   files: z.never(),
 } satisfies Record<ColumnType, z.ZodType>;
 
