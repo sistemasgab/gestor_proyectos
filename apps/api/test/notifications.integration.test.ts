@@ -237,3 +237,26 @@ it('pages newest first, scopes read state to the recipient and hides revoked or 
   await get().expect(200, { items: [], nextCursor: null });
   await get('/unread-count').expect(200, { count: 0 });
 });
+
+it('notifies a global admin without memberships when someone else acts', async () => {
+  const f = await fixture();
+  await db.item.update({
+    where: { id: f.item.id },
+    data: { createdById: f.admin.id },
+  });
+  await db.workspaceMember.delete({
+    where: {
+      workspaceId_userId: { workspaceId: f.workspace.id, userId: f.admin.id },
+    },
+  });
+  await ctx.http
+    .post('/v1/items/' + f.item.id + '/comments')
+    .set('Cookie', f.owner)
+    .send({ body: 'Hello' })
+    .expect(201);
+  expect(
+    await db.notification.count({
+      where: { recipientId: f.admin.id, type: 'commented' },
+    }),
+  ).toBe(1);
+});

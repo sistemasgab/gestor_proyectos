@@ -20,6 +20,15 @@ export function notificationDelivery(
   logger: Logger,
 ) {
   return (batch: Delivery[]) => {
+    // Without the web origin there is no link to send; in-app delivery stands.
+    if (!webUrl) {
+      if (batch.length)
+        logger.warn(
+          { tag: 'notification' },
+          'Notification email skipped: WEB_URL is not configured',
+        );
+      return;
+    }
     for (const entry of batch) {
       setImmediate(async () => {
         try {
