@@ -14,6 +14,8 @@ A user can run the reference board end to end in the local environment: groups, 
 ## Decisions
 
 - Multi-company (PLAN pendiente #4, user 2026-12-04): one instance, shared users; each company is a `Workspace` with `WorkspaceMember`; users only see boards of workspaces they belong to; a user may belong to several workspaces.
+- Archived content (user 2026-12-05): moderators (board owner, global admin) may hand off ownership and delete comments on archived items/boards/workspaces without unarchiving; everything else stays read-only.
+- Activity privacy (user 2026-12-05): the activity feed never stores content — no value contents and no item titles (renames log only that they happened).
 - Notifications (PLAN pendiente #1, user 2026-12-04): in-app (bell) **and** email on assignment and comment; email is async best-effort through the existing `EmailSender` port with a per-user opt-out.
 - Defaults (proposed by parent, confirmed by user 2026-12-04):
   - IDs: Postgres `uuid` for every domain table (matches `ActivityLog`).
@@ -44,7 +46,7 @@ A user can run the reference board end to end in the local environment: groups, 
 - [x] T2 Authorization core + workspaces/boards API: permission matrix (shared + API), workspaces CRUD + members, boards CRUD/archive + members. Check: Supertest incl. permission denials.
 - [x] T3 Groups, columns and items API: create, rename, reorder (fractional), move item between groups, archive. Check: Supertest.
 - [x] T4 Column values + item listing: `PATCH /v1/items/:itemId/columns/:columnId` validated per type; list items with filters and grouping translated to parameterized SQL; cursor pagination. Check: Vitest (filter translation) + Supertest.
-- [ ] T5 Comments + minimal activity log writes for item changes. Check: Supertest.
+- [x] T5 Comments + minimal activity log writes for item changes. Check: Supertest.
 - [ ] T6 Notifications: create on assign/comment, in-app list + mark read, email via `EmailSender` with opt-out. Check: Supertest + Mailpit.
 - [ ] T7 Files: local S3 emulator in compose, presigned upload + confirm + download, limits from `shared`. Check: Vitest (S3 double) + integration against the emulator.
 - [ ] T8 Web: workspace/board navigation and board table (TanStack Table) with groups. Check: RTL + MSW.
@@ -85,7 +87,11 @@ A user can run the reference board end to end in the local environment: groups, 
 - T4 review (`c0a3c62`): risk `medium`, `slice_budget_reached`, consent granted, 1 lens (reliability), approved, acknowledged (lineage `review-cd13060fffaeb8dd`). R3-001 NUL in `q`/`contains` reached Postgres as 500 → fixed: shared `searchText` (max 200, no NUL) → 400; R3-002 cursor scope untested → test replays a cursor with another `q` and another actor (400). RED (500) → GREEN; items suite 5/5; lint/typecheck/format 0; `CI=1 pnpm test` 7/7 tasks.
 - 2026-12-05: PR #5 review (CodeRabbit). Inline (valid): NUL in text/long_text values and in `any_of` entries reached Postgres as 500 → shared `noNul` rule on text value schemas and `any_of` entries (400). Architecture: (1) filtered-read work budget (partly valid) → `any_of` capped at 50 entries; no statement timeout yet (boards are small, single-company tool; revisit with real data volumes). (2) blocking `CREATE INDEX` (skipped): nothing is deployed and `ColumnValue` is empty on a fresh deploy; future index migrations on populated tables should use `CONCURRENTLY` in their own migration. RED (500) → GREEN; items suite 6/6; lint/typecheck/format 0; `CI=1 pnpm test` 7/7 tasks.
 - 2026-12-05: PR #5 inline (CodeRabbit, valid): `any_of` entries reused the 200-char search limit, but label/option ids have no length cap → separate `optionId` (non-empty, no NUL), 50 entries kept. RED (400 for a 250-char label id) → GREEN; items suite 7/7; `CI=1 pnpm test` 7/7 tasks.
+- 2026-12-05: T5 (delegated direct, Codex writer). Comments: list (oldest first, `(createdAt,id)` cursor), create (`comment.write`, 1–10000 chars, no NUL; archived item 409), edit (author only), delete (author, owner or global admin; attached files → 409 until T7). Activity log written in the same transaction: `item.created/renamed/moved/archived/restored/value_set/value_cleared`, `comment.created` (no value contents; reorder and idempotent repeats log nothing); `GET /v1/items/:itemId/activity` newest first. No schema change. RED: 3 scenarios 404 → GREEN 11/11. Writer verification: lint 5/5, typecheck 8/8, format ok, `CI=1 pnpm test` 7/7 tasks (api 130). Parent spot check: comments + items suites 11/11.
+- T5 review (`4aa1bef`): risk `medium`, `slice_budget_reached`, consent granted, 1 lens (reliability), approved, acknowledged (lineage `review-c0be866cb4ae406a`). R3-001 (suggestion): repeated `PATCH {archived:true}` on an archived item was untested → test asserts 200, unchanged `archivedAt` and no extra activity. Comments suite 4/4; lint/format 0.
+- 2026-12-05: PR #6 architecture review (CodeRabbit, trivial, valid): deleting a comment under an archived item/board/workspace required restoring it. User decision: only moderators (board owner or global admin) may delete comments without attachments while archived, without unarchiving; authors stay blocked (409, or 404 once the board is hidden). RED (409) → GREEN; comments suite 5/5; lint/typecheck/format 0.
+- 2026-12-05: PR #6 architecture review (CodeRabbit, trivial, valid): `item.renamed` kept old and new titles readable by every board viewer with no redaction path. User decision: the feed records only that a rename happened (`metadata: null`), like value changes. RED → GREEN; comments suite 5/5; lint/typecheck/format 0; `CI=1 pnpm test` 7/7 tasks.
 
 ## Next step
 
-PR for T4 on `feat/fase-1-t4-values-listing` (human approval); then T5 (comments + activity log). Open design follow-up: idempotent creates (PR #4 trivial finding, skipped) — decide before T8.
+PR for T5 on `feat/fase-1-t5-comments` (human approval); then T6 (notifications). Open follow-ups to revisit with real data: idempotent creates (decide before T8), listing work budget (statement timeout, max columns per board).

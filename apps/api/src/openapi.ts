@@ -35,6 +35,10 @@ const schemas = {
   ColumnPage: contracts.paginatedResponseSchema(contracts.columnSchema),
   SetColumnValue: contracts.setColumnValueSchema,
   ColumnValue: contracts.storedColumnValueSchema,
+  Comment: contracts.commentSchema,
+  CommentBody: contracts.commentBodySchema,
+  CommentPage: contracts.commentPageSchema,
+  ActivityPage: contracts.activityPageSchema,
   ItemPage: contracts.itemPageSchema,
   Item: contracts.itemSchema,
   CreateItem: contracts.createItemSchema,
@@ -302,6 +306,26 @@ export const openapi = {
     '/v1/items/{itemId}/columns/{columnId}': {
       parameters: [pathId('itemId'), pathId('columnId')],
       patch: setValueOperation(),
+    },
+    '/v1/items/{itemId}/comments': {
+      parameters: [pathId('itemId')],
+      get: {
+        ...operation('List comments oldest first', 200, 'CommentPage'),
+        parameters: paging,
+      },
+      post: operation('Create a comment', 201, 'Comment', 'CommentBody'),
+    },
+    '/v1/comments/{commentId}': {
+      parameters: [pathId('commentId')],
+      patch: operation('Edit your comment', 200, 'Comment', 'CommentBody'),
+      delete: operation('Delete a comment as its author or board owner', 204),
+    },
+    '/v1/items/{itemId}/activity': {
+      parameters: [pathId('itemId')],
+      get: {
+        ...operation('List item activity newest first', 200, 'ActivityPage'),
+        parameters: paging,
+      },
     },
     '/v1/items/{itemId}': {
       parameters: [pathId('itemId')],
