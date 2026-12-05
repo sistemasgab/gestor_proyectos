@@ -154,3 +154,19 @@ it('removes board roles permanently and transfers the primary owner to a co-owne
     .set('Cookie', await cookie(email))
     .expect(404);
 });
+
+it('marks resource responses as not cacheable', async () => {
+  await seed(adminEmail, 'admin');
+  const admin = await cookie(adminEmail);
+  const created = await ctx.http
+    .post('/v1/workspaces')
+    .set('Cookie', admin)
+    .send({ name: 'Private data' })
+    .expect(201);
+  expect(created.headers['cache-control']).toBe('no-store');
+  const listed = await ctx.http
+    .get('/v1/workspaces')
+    .set('Cookie', admin)
+    .expect(200);
+  expect(listed.headers['cache-control']).toBe('no-store');
+});
