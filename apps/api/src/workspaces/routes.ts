@@ -148,7 +148,9 @@ for (const method of ['patch', 'delete'] as const)
         workspaceId,
         true,
       );
-      assertWritable(workspace.archivedAt);
+      // Removal only revokes access, so it must not require reactivating an
+      // archived workspace (which would briefly restore its boards to readers).
+      if (method === 'patch') assertWritable(workspace.archivedAt);
       const where = { workspaceId_userId: { workspaceId, userId } };
       const member = await db.workspaceMember.findUnique({ where });
       if (!member) throw missing();
@@ -157,7 +159,12 @@ for (const method of ['patch', 'delete'] as const)
           ? workspaceMemberRoleSchema.parse(req.body).role
           : undefined;
       if (method === 'delete')
-        await revokeWorkspaceBoardAccess(db, workspaceId, userId);
+        await revokeWorkspaceBoardAccess(
+          db,
+          res.locals.user,
+          workspace,
+          userId,
+        );
       if (
         member.role === 'admin' &&
         role !== 'admin' &&

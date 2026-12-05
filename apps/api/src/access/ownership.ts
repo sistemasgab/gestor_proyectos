@@ -1,3 +1,4 @@
+import type { SessionUser } from '../auth.js';
 import { AppError } from '../errors.js';
 import type { AccessDb } from './index.js';
 
@@ -16,9 +17,11 @@ export function successorOwners(workspaceId: string, departingUserId: string) {
 
 export async function revokeWorkspaceBoardAccess(
   db: AccessDb,
-  workspaceId: string,
+  actor: SessionUser,
+  workspace: { id: string; archivedAt: Date | null },
   userId: string,
 ) {
+  const workspaceId = workspace.id;
   const owned = await db.board.findMany({
     where: {
       workspaceId,
@@ -32,18 +35,18 @@ export async function revokeWorkspaceBoardAccess(
       id: true,
       name: true,
       ownerId: true,
+      visibility: true,
+      archivedAt: true,
       members: { ...successorOwners(workspaceId, userId), take: 1 },
     },
   });
-  const blocked = owned
-    .filter((board) => !board.members.length)
-    .map(({ id, name }) => ({ id, name }));
+  const blocked = owned.filter((board) => !board.members.length);
   if (blocked.length)
     throw new AppError(
       'LAST_BOARD_OWNER',
       409,
       'Transfer board ownership before removing this workspace member',
-      blocked,
+      await readableBoards(db, actor, workspace, blocked),
     );
 
   for (const board of owned) {
@@ -56,4 +59,37 @@ export async function revokeWorkspaceBoardAccess(
   await db.boardMember.deleteMany({
     where: { userId, board: { workspaceId } },
   });
+}
+
+// The removal guard applies to every board, but its details follow boardAccess
+// read rules so a workspace administrator cannot learn about hidden boards.
+async function readableBoards(
+  db: AccessDb,
+  actor: SessionUser,
+  workspace: { archivedAt: Date | null },
+  boards: {
+    id: string;
+    name: string;
+    visibility: string;
+    archivedAt: Date | null;
+  }[],
+) {
+  const roles = new Map(
+    (
+      await db.boardMember.findMany({
+        where: { userId: actor.id, boardId: { in: boards.map((b) => b.id) } },
+        select: { boardId: true, role: true },
+      })
+    ).map((m) => [m.boardId, m.role]),
+  );
+  return boards
+    .filter((board) => {
+      if (actor.role === 'admin') return true;
+      const role =
+        roles.get(board.id) ??
+        (board.visibility === 'workspace' ? 'viewer' : undefined);
+      const archived = board.archivedAt || workspace.archivedAt;
+      return role && (!archived || role === 'owner');
+    })
+    .map(({ id, name }) => ({ id, name }));
 }

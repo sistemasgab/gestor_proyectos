@@ -170,3 +170,67 @@ it('marks resource responses as not cacheable', async () => {
     .expect(200);
   expect(listed.headers['cache-control']).toBe('no-store');
 });
+
+it('lists only boards the caller may view when blocking a workspace removal', async () => {
+  const { member, workspace, board } = await ownedBoardFixture();
+  const manager = await seed('manager@test.local', 'member');
+  await db.workspaceMember.create({
+    data: { workspaceId: workspace.id, userId: manager.id, role: 'admin' },
+  });
+  const shared = await db.board.create({
+    data: {
+      name: 'Shared',
+      workspaceId: workspace.id,
+      ownerId: member.id,
+      visibility: 'workspace',
+      members: { create: { userId: member.id, role: 'owner' } },
+    },
+  });
+  await db.board.create({
+    data: {
+      name: 'Archived shared',
+      workspaceId: workspace.id,
+      ownerId: member.id,
+      visibility: 'workspace',
+      archivedAt: new Date(),
+      members: { create: { userId: member.id, role: 'owner' } },
+    },
+  });
+  const result = await ctx.http
+    .delete(`/v1/workspaces/${workspace.id}/members/${member.id}`)
+    .set('Cookie', await cookie('manager@test.local'))
+    .expect(409);
+  expect(result.body).toMatchObject({ code: 'LAST_BOARD_OWNER' });
+  expect(result.body.details).toEqual([{ id: shared.id, name: shared.name }]);
+  expect(board.visibility).toBe('private');
+});
+
+it('removes members from an archived workspace without reactivating it', async () => {
+  const { member, workspace, session } = await ownedBoardFixture();
+  const leaving = await seed('leaving@test.local', 'member');
+  await db.workspaceMember.create({
+    data: { workspaceId: workspace.id, userId: leaving.id, role: 'member' },
+  });
+  await db.workspace.update({
+    where: { id: workspace.id },
+    data: { archivedAt: new Date() },
+  });
+  const path = `/v1/workspaces/${workspace.id}/members/`;
+  await ctx.http
+    .delete(path + leaving.id)
+    .set('Cookie', session)
+    .expect(204);
+  await ctx.http
+    .delete(path + member.id)
+    .set('Cookie', session)
+    .expect(409);
+  await ctx.http
+    .patch(path + member.id)
+    .set('Cookie', session)
+    .send({ role: 'admin' })
+    .expect(409);
+  expect(
+    (await db.workspace.findUniqueOrThrow({ where: { id: workspace.id } }))
+      .archivedAt,
+  ).not.toBeNull();
+});
