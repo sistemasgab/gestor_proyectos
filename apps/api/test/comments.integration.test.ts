@@ -184,7 +184,7 @@ it('records actual item changes once and pages activity newest first', async () 
     ['item.value_cleared', { columnId: column.id }],
     ['item.value_set', { columnId: column.id }],
     ['item.moved', { fromGroupId: f.group.id, toGroupId: group.id }],
-    ['item.renamed', { from: 'Task', to: 'Renamed' }],
+    ['item.renamed', null],
     ['item.created', null],
   ]);
 });

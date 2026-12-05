@@ -119,7 +119,7 @@ items.patch('/:itemId', async (req, res) => {
     if (updated.name !== row.name)
       await logActivity(db, row.id, actorId, {
         action: 'item.renamed',
-        metadata: { from: row.name, to: updated.name },
+        metadata: null,
       });
     if (updated.groupId !== row.groupId)
       await logActivity(db, row.id, actorId, {

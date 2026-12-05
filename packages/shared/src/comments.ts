@@ -27,12 +27,14 @@ const entry = z.object({
 });
 export const activityEntrySchema = z.discriminatedUnion('action', [
   entry.extend({
-    action: z.enum(['item.created', 'item.archived', 'item.restored']),
+    // Renames omit the old and new titles: a corrected name must not linger.
+    action: z.enum([
+      'item.created',
+      'item.renamed',
+      'item.archived',
+      'item.restored',
+    ]),
     metadata: z.null(),
-  }),
-  entry.extend({
-    action: z.literal('item.renamed'),
-    metadata: z.strictObject({ from: z.string(), to: z.string() }),
   }),
   entry.extend({
     action: z.literal('item.moved'),

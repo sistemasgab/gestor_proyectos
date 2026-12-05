@@ -15,6 +15,7 @@ A user can run the reference board end to end in the local environment: groups, 
 
 - Multi-company (PLAN pendiente #4, user 2026-12-04): one instance, shared users; each company is a `Workspace` with `WorkspaceMember`; users only see boards of workspaces they belong to; a user may belong to several workspaces.
 - Archived content (user 2026-12-05): moderators (board owner, global admin) may hand off ownership and delete comments on archived items/boards/workspaces without unarchiving; everything else stays read-only.
+- Activity privacy (user 2026-12-05): the activity feed never stores content — no value contents and no item titles (renames log only that they happened).
 - Notifications (PLAN pendiente #1, user 2026-12-04): in-app (bell) **and** email on assignment and comment; email is async best-effort through the existing `EmailSender` port with a per-user opt-out.
 - Defaults (proposed by parent, confirmed by user 2026-12-04):
   - IDs: Postgres `uuid` for every domain table (matches `ActivityLog`).
@@ -89,6 +90,7 @@ A user can run the reference board end to end in the local environment: groups, 
 - 2026-12-05: T5 (delegated direct, Codex writer). Comments: list (oldest first, `(createdAt,id)` cursor), create (`comment.write`, 1–10000 chars, no NUL; archived item 409), edit (author only), delete (author, owner or global admin; attached files → 409 until T7). Activity log written in the same transaction: `item.created/renamed/moved/archived/restored/value_set/value_cleared`, `comment.created` (no value contents; reorder and idempotent repeats log nothing); `GET /v1/items/:itemId/activity` newest first. No schema change. RED: 3 scenarios 404 → GREEN 11/11. Writer verification: lint 5/5, typecheck 8/8, format ok, `CI=1 pnpm test` 7/7 tasks (api 130). Parent spot check: comments + items suites 11/11.
 - T5 review (`4aa1bef`): risk `medium`, `slice_budget_reached`, consent granted, 1 lens (reliability), approved, acknowledged (lineage `review-c0be866cb4ae406a`). R3-001 (suggestion): repeated `PATCH {archived:true}` on an archived item was untested → test asserts 200, unchanged `archivedAt` and no extra activity. Comments suite 4/4; lint/format 0.
 - 2026-12-05: PR #6 architecture review (CodeRabbit, trivial, valid): deleting a comment under an archived item/board/workspace required restoring it. User decision: only moderators (board owner or global admin) may delete comments without attachments while archived, without unarchiving; authors stay blocked (409, or 404 once the board is hidden). RED (409) → GREEN; comments suite 5/5; lint/typecheck/format 0.
+- 2026-12-05: PR #6 architecture review (CodeRabbit, trivial, valid): `item.renamed` kept old and new titles readable by every board viewer with no redaction path. User decision: the feed records only that a rename happened (`metadata: null`), like value changes. RED → GREEN; comments suite 5/5; lint/typecheck/format 0; `CI=1 pnpm test` 7/7 tasks.
 
 ## Next step
 
