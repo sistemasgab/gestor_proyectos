@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { authUserIdSchema, domainIdSchema } from './access.js';
-import { columnValueSchemas } from './columns.js';
+import { columnValueSchemas, noNul } from './columns.js';
 import { archivedListQuerySchema, itemSchema } from './structure.js';
 
 const value = z.union([
@@ -15,7 +15,7 @@ const value = z.union([
 const searchText = z
   .string()
   .max(200)
-  .refine((value) => !value.includes('\0'), 'NUL characters are not allowed');
+  .refine(noNul, 'NUL characters are not allowed');
 export const setColumnValueSchema = z.strictObject({ value: value.nullable() });
 export const storedColumnValueSchema = z.object({
   itemId: domainIdSchema,
@@ -35,7 +35,8 @@ export const itemFiltersSchema = z
       clause.extend({ op: z.literal('contains'), value: searchText }),
       clause.extend({
         op: z.literal('any_of'),
-        value: z.array(z.string().min(1)).min(1),
+        // Bounded like people values so one clause cannot fan out unboundedly.
+        value: z.array(searchText.min(1)).min(1).max(50),
       }),
       clause.extend({
         op: z.enum(['on', 'before', 'after']),

@@ -227,3 +227,21 @@ it('rejects NUL search text and cursors replayed under another query', async () 
   await f.list({ cursor: nextCursor, q: 'Task' }).expect(400);
   await f.list({ cursor: nextCursor }, await cookie(adminEmail)).expect(400);
 });
+
+it('rejects NUL text values and oversized any_of filters', async () => {
+  const f = await fixture();
+  const text = await f.column('text'),
+    long = await f.column('long_text'),
+    status = await f.column('status');
+  await f.patch(text.id, 'a\0b').expect(400);
+  await f.patch(long.id, '\0').expect(400);
+  await f.patch(text.id, 'plain').expect(200);
+  await f.patch(text.id, null).expect(204);
+  const anyOf = (value: string[]) =>
+    f.list({
+      filter: JSON.stringify([{ columnId: status.id, op: 'any_of', value }]),
+    });
+  await anyOf(['ready\0']).expect(400);
+  await anyOf(Array.from({ length: 51 }, (_, i) => 'l' + i)).expect(400);
+  await anyOf(['ready']).expect(200);
+});
