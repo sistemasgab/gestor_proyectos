@@ -1,0 +1,113 @@
+import { Router } from 'express';
+import {
+  activityPageSchema,
+  commentPageSchema,
+  commentSchema,
+  commentBodySchema,
+  domainIdSchema,
+} from '@gab/shared';
+import {
+  mutate,
+  boardAccess,
+  missing,
+  forbidden,
+  conflict,
+  assertWritable,
+  type AccessDb,
+} from '../access/index.js';
+import { send } from '../access/response.js';
+import type { SessionUser } from '../auth.js';
+import { logActivity } from '../items/activity.js';
+import { itemFeed } from '../items/feed.js';
+
+export const itemFeeds = Router();
+export const comments = Router();
+
+itemFeeds.get('/:itemId/comments', async (req, res) => {
+  const id = domainIdSchema.parse(req.params.itemId);
+  send(
+    res,
+    commentPageSchema,
+    await itemFeed('comments', id, res.locals.user, req.query),
+  );
+});
+itemFeeds.get('/:itemId/activity', async (req, res) => {
+  const id = domainIdSchema.parse(req.params.itemId);
+  send(
+    res,
+    activityPageSchema,
+    await itemFeed('activity', id, res.locals.user, req.query),
+  );
+});
+itemFeeds.post('/:itemId/comments', async (req, res) => {
+  const id = domainIdSchema.parse(req.params.itemId),
+    actor = res.locals.user;
+  const row = await mutate(async (db) => {
+    const item = await db.item.findUnique({ where: { id } });
+    if (!item) throw missing();
+    await boardAccess(db, actor, item.boardId, 'comment.write');
+    assertWritable(item.archivedAt);
+    const { body } = commentBodySchema.parse(req.body);
+    const comment = await db.comment.create({
+      data: { itemId: item.id, authorId: actor.id, body },
+    });
+    await logActivity(db, item.id, actor.id, {
+      action: 'comment.created',
+      metadata: { commentId: comment.id },
+    });
+    return comment;
+  });
+  send(res.status(201), commentSchema, row);
+});
+
+async function writableComment(
+  db: AccessDb,
+  actor: SessionUser,
+  id: string,
+  operation: 'edit' | 'delete',
+) {
+  const comment = await db.comment.findUnique({
+    where: { id },
+    include: { item: true },
+  });
+  if (!comment) throw missing();
+  if (operation === 'edit' && actor.id !== comment.authorId) {
+    await boardAccess(db, actor, comment.item.boardId);
+    throw forbidden();
+  }
+  const { capabilities } = await boardAccess(
+    db,
+    actor,
+    comment.item.boardId,
+    'comment.write',
+  );
+  if (
+    actor.id !== comment.authorId &&
+    !capabilities.includes('board.members.manage')
+  )
+    throw forbidden();
+  assertWritable(comment.item.archivedAt);
+}
+
+comments.patch('/:commentId', async (req, res) => {
+  const id = domainIdSchema.parse(req.params.commentId);
+  const row = await mutate(async (db) => {
+    await writableComment(db, res.locals.user, id, 'edit');
+    return db.comment.update({
+      where: { id },
+      data: commentBodySchema.parse(req.body),
+    });
+  });
+  send(res, commentSchema, row);
+});
+comments.delete('/:commentId', async (req, res) => {
+  const id = domainIdSchema.parse(req.params.commentId);
+  await mutate(async (db) => {
+    await writableComment(db, res.locals.user, id, 'delete');
+    const { count } = await db.comment.deleteMany({
+      where: { id, files: { none: {} } },
+    });
+    if (!count) throw conflict('Comment has attachments');
+  });
+  res.sendStatus(204);
+});

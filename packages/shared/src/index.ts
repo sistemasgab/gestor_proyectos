@@ -65,3 +65,7 @@ export const itemListQuerySchema = paginationQuerySchema.extend(
   itemQueryFields.shape,
 );
 export const itemPageSchema = paginatedResponseSchema(itemWithValuesSchema);
+export * from './comments.js';
+import { commentSchema, activityEntrySchema } from './comments.js';
+export const commentPageSchema = paginatedResponseSchema(commentSchema);
+export const activityPageSchema = paginatedResponseSchema(activityEntrySchema);

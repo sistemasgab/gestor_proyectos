@@ -1,3 +1,4 @@
+import { comments, itemFeeds } from './comments/routes.js';
 import { boardItems, items } from './items/routes.js';
 import { boardColumns, columns } from './columns/routes.js';
 import { boardGroups, groups } from './groups/routes.js';
@@ -64,7 +65,8 @@ export function createApp({
   app.use('/v1/workspaces', requireAuth(resolveSession), workspaces);
   app.use('/v1/groups', requireAuth(resolveSession), groups);
   app.use('/v1/columns', requireAuth(resolveSession), columns);
-  app.use('/v1/items', requireAuth(resolveSession), items);
+  app.use('/v1/items', requireAuth(resolveSession), items, itemFeeds);
+  app.use('/v1/comments', requireAuth(resolveSession), comments);
   app.use(
     '/v1/boards',
     requireAuth(resolveSession),

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { logActivity } from './activity.js';
 import { Router } from 'express';
 import { getPrismaClient } from '@gab/db';
 import {
@@ -46,9 +48,14 @@ boardItems.post('/:boardId/items', async (req, res) => {
       data.groupId,
       placement,
     );
-    return db.item.create({
+    const item = await db.item.create({
       data: { ...data, boardId, position, createdById: res.locals.user.id },
     });
+    await logActivity(db, item.id, res.locals.user.id, {
+      action: 'item.created',
+      metadata: null,
+    });
+    return item;
   });
   send(res.status(201), itemSchema, row);
 });
@@ -74,6 +81,12 @@ items.patch('/:itemId', async (req, res) => {
     if (!row) throw missing();
     await boardAccess(db, res.locals.user, row.boardId, 'item.write');
     const patch = updateItemSchema.parse(req.body);
+    if (
+      row.archivedAt &&
+      patch.archived === true &&
+      Object.keys(patch).length === 1
+    )
+      return row;
     assertWritable(row.archivedAt, patch);
     const { placement, archived, ...data } = patch;
 
@@ -86,7 +99,14 @@ items.patch('/:itemId', async (req, res) => {
       placement || groupId !== row.groupId
         ? await allocatePosition(db, 'Item', groupId, placement, id)
         : undefined;
-    return db.item.update({
+    if (
+      (data.name ?? row.name) === row.name &&
+      groupId === row.groupId &&
+      (position ?? row.position) === row.position &&
+      (archived ?? Boolean(row.archivedAt)) === Boolean(row.archivedAt)
+    )
+      return row;
+    const updated = await db.item.update({
       where: { id },
       data: {
         ...data,
@@ -95,6 +115,23 @@ items.patch('/:itemId', async (req, res) => {
           archived === undefined ? undefined : archived ? new Date() : null,
       },
     });
+    const actorId = res.locals.user.id;
+    if (updated.name !== row.name)
+      await logActivity(db, row.id, actorId, {
+        action: 'item.renamed',
+        metadata: { from: row.name, to: updated.name },
+      });
+    if (updated.groupId !== row.groupId)
+      await logActivity(db, row.id, actorId, {
+        action: 'item.moved',
+        metadata: { fromGroupId: row.groupId, toGroupId: updated.groupId },
+      });
+    if (!!updated.archivedAt !== !!row.archivedAt)
+      await logActivity(db, row.id, actorId, {
+        action: updated.archivedAt ? 'item.archived' : 'item.restored',
+        metadata: null,
+      });
+    return updated;
   });
   send(res, itemSchema, result);
 });
@@ -104,8 +141,13 @@ items.delete('/:itemId', async (req, res) => {
     const row = await db.item.findUnique({ where: { id } });
     if (!row) throw missing();
     await boardAccess(db, res.locals.user, row.boardId, 'item.write');
-    if (!row.archivedAt)
+    if (!row.archivedAt) {
       await db.item.update({ where: { id }, data: { archivedAt: new Date() } });
+      await logActivity(db, row.id, res.locals.user.id, {
+        action: 'item.archived',
+        metadata: null,
+      });
+    }
   });
   res.sendStatus(204);
 });
@@ -139,7 +181,14 @@ items.patch('/:itemId/columns/:columnId', async (req, res) => {
     assertWritable(column.archivedAt);
     const input = setColumnValueSchema.parse(req.body);
     if (input.value === null && column.type !== 'files') {
-      await db.columnValue.deleteMany({ where: { itemId, columnId } });
+      const { count } = await db.columnValue.deleteMany({
+        where: { itemId, columnId },
+      });
+      if (count)
+        await logActivity(db, item.id, actor.id, {
+          action: 'item.value_cleared',
+          metadata: { columnId: column.id },
+        });
       return null;
     }
     const value = parseColumnValue(column.type, column.settings, input.value);
@@ -153,9 +202,16 @@ items.patch('/:itemId/columns/:columnId', async (req, res) => {
       if (count !== value.userIds.length)
         throw conflict('Every assigned user must be a workspace member');
     }
+    const where = { itemId_columnId: { itemId, columnId } };
+    const previous = await db.columnValue.findUnique({ where });
+    if (previous && isDeepStrictEqual(previous.value, value)) return previous;
+    await logActivity(db, item.id, actor.id, {
+      action: 'item.value_set',
+      metadata: { columnId: column.id },
+    });
     const data = { value, updatedById: actor.id };
     return db.columnValue.upsert({
-      where: { itemId_columnId: { itemId, columnId } },
+      where,
       create: { itemId, columnId, boardId: board.id, ...data },
       update: data,
     });
