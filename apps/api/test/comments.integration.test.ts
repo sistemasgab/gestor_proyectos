@@ -234,3 +234,39 @@ it('seeks through equal timestamps by id in opposite directions for the two feed
       .expect(400);
   }
 });
+
+it('lets only moderators remove comments while the item, board or workspace is archived', async () => {
+  const f = await fixture();
+  const editor = await seed('editor@test.local', 'member');
+  await db.workspaceMember.create({
+    data: { workspaceId: f.workspace.id, userId: editor.id, role: 'member' },
+  });
+  await db.boardMember.create({
+    data: { boardId: f.board.id, userId: editor.id, role: 'editor' },
+  });
+  const editorCookie = await cookie(editor.email);
+  const own = (await f.post('Mine', editorCookie).expect(201)).body;
+  const ids = await Promise.all(
+    ['One', 'Two', 'Three'].map(
+      async (body) => (await f.post(body).expect(201)).body.id as string,
+    ),
+  );
+  await f.patch({ archived: true }).expect(200);
+  await f.remove(own.id, editorCookie).expect(409);
+  await f.remove(ids[0]!).expect(204);
+  await db.board.update({
+    where: { id: f.board.id },
+    data: { archivedAt: new Date() },
+  });
+  await f.remove(own.id, editorCookie).expect(404);
+  await f.remove(ids[1]!, f.session).expect(204);
+  await db.workspace.update({
+    where: { id: f.workspace.id },
+    data: { archivedAt: new Date() },
+  });
+  await f.remove(ids[2]!).expect(204);
+  expect(await db.comment.count({ where: { itemId: f.item.id } })).toBe(1);
+  expect(
+    (await db.item.findUniqueOrThrow({ where: { id: f.item.id } })).archivedAt,
+  ).not.toBeNull();
+});

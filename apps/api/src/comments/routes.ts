@@ -75,6 +75,12 @@ async function writableComment(
     await boardAccess(db, actor, comment.item.boardId);
     throw forbidden();
   }
+  // Owners and global admins may moderate archived content without restoring
+  // it: viewing an archived board already requires the owner role.
+  if (operation === 'delete') {
+    const { capabilities } = await boardAccess(db, actor, comment.item.boardId);
+    if (capabilities.includes('board.members.manage')) return;
+  }
   const { capabilities } = await boardAccess(
     db,
     actor,
