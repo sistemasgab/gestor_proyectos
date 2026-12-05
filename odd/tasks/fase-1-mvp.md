@@ -83,4 +83,4 @@ A user can run the reference board end to end in the local environment: groups, 
 
 ## Next step
 
-PR for T3 on `feat/fase-1-t3-items` (human approval); then T4 (column values + item listing).
+PR #4 for T3 on `feat/fase-1-t3-items` (human approval); then T4 (column values + item listing).
