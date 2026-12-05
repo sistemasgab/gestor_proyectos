@@ -280,6 +280,7 @@ model ColumnValue {
   updatedAt   DateTime @updatedAt
 
   @@unique([itemId, columnId])
+  @@index([value(ops: JsonbPathOps)], type: Gin)
 }
 
 model Comment {
