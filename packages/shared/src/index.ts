@@ -69,3 +69,10 @@ export * from './comments.js';
 import { commentSchema, activityEntrySchema } from './comments.js';
 export const commentPageSchema = paginatedResponseSchema(commentSchema);
 export const activityPageSchema = paginatedResponseSchema(activityEntrySchema);
+export * from './notifications.js';
+import { notificationSchema } from './notifications.js';
+export const notificationPageSchema =
+  paginatedResponseSchema(notificationSchema);
+export const notificationQuerySchema = paginationQuerySchema.extend({
+  unread: z.enum(['true', 'false']).optional(),
+});

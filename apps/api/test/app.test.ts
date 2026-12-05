@@ -1,3 +1,4 @@
+import { FakeEmailSender } from '../src/email/port.js';
 import { apiErrorSchema } from '@gab/shared';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,13 @@ function fixture(resolveSession: SessionResolver = async () => null) {
   });
   const reportError = vi.fn();
   return {
-    app: createApp({ env, resolveSession, logger, reportError }),
+    app: createApp({
+      emailSender: new FakeEmailSender(),
+      env,
+      resolveSession,
+      logger,
+      reportError,
+    }),
     reportError,
     logs: () => logs,
     logger,
@@ -139,6 +146,11 @@ describe('HTTP contracts', () => {
       '/v1/items/{itemId}/columns/{columnId}',
       '/v1/items/{itemId}/comments',
       '/v1/me',
+      '/v1/me/preferences',
+      '/v1/notifications',
+      '/v1/notifications/read-all',
+      '/v1/notifications/unread-count',
+      '/v1/notifications/{notificationId}',
       '/v1/workspaces',
       '/v1/workspaces/{workspaceId}',
       '/v1/workspaces/{workspaceId}/members',

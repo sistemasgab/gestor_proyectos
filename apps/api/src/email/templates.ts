@@ -46,3 +46,20 @@ export function changeEmailOtpEmail(input: OtpInput) {
     input,
   );
 }
+
+export function notificationEmail(
+  type: 'assigned' | 'commented',
+  itemName: string,
+  url: string,
+): Content {
+  const subject =
+    type === 'assigned'
+      ? 'Se le asignó una tarea'
+      : 'Nuevo comentario en una tarea';
+  return {
+    tag: 'notification',
+    subject,
+    text: `${subject}: ${itemName}\nConsulte la tarea: ${url}`,
+    html: `<p>${subject}: ${escapeHtml(itemName)}</p><p><a href="${escapeHtml(url)}">Consulte la tarea</a></p>`,
+  };
+}
