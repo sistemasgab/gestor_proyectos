@@ -150,6 +150,19 @@ it('notifies workspace viewers but ignores assignees in archived columns', async
   expect(rows.map((row) => row.type)).toEqual(['assigned', 'commented']);
 });
 
+it('excludes banned accounts from notifications and email', async () => {
+  const f = await fixture();
+  const banned = await f.join('banned');
+  const active = await f.join('active');
+  await db.user.update({ where: { id: banned.id }, data: { banned: true } });
+  await f.set([banned.id, active.id]).expect(200);
+  const rows = await db.notification.findMany();
+  expect(rows.map((row) => row.recipientId)).toEqual([active.id]);
+  await vi.waitFor(() =>
+    expect(fake.outbox.map((m) => m.to)).toEqual([active.email]),
+  );
+});
+
 it('does not wait for delivery or lose the in-app notification on failure', async () => {
   const f = await fixture();
   let reject!: (reason: Error) => void;

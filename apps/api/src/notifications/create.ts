@@ -19,6 +19,9 @@ export function notificationDelivery(
   webUrl: string | undefined,
   logger: Logger,
 ) {
+  // One process-wide chain: notification emails go out one at a time so a busy
+  // item cannot crowd password-reset and verification mail on the transport.
+  let queue: Promise<void> = Promise.resolve();
   return (batch: Delivery[]) => {
     // Without the web origin there is no link to send; in-app delivery stands.
     if (!webUrl) {
@@ -30,7 +33,7 @@ export function notificationDelivery(
       return;
     }
     for (const entry of batch) {
-      setImmediate(async () => {
+      queue = queue.then(async () => {
         try {
           const url = new URL(
             '/boards/' + entry.boardId + '/items/' + entry.itemId,
@@ -55,6 +58,7 @@ export type ScheduleNotifications = ReturnType<typeof notificationDelivery>;
 // Both triggering mutations already checked board, workspace and item writability.
 // On these active boards, global admins can view; everyone else needs both
 // workspace membership and either workspace visibility or board membership.
+// Banned accounts are skipped, matching the session resolver.
 async function createNotifications(
   db: AccessDb,
   board: Board,
@@ -69,6 +73,7 @@ async function createNotifications(
   const users = await db.user.findMany({
     where: {
       id: { in: [...ids] },
+      AND: [{ OR: [{ banned: false }, { banned: null }] }],
       OR: [
         { role: 'admin' },
         {
