@@ -24,8 +24,8 @@ boardColumns.get('/:boardId/columns', async (req, res) => {
   const boardId = domainIdSchema.parse(req.params.boardId);
   const result = await getPrismaClient().$transaction(
     async (db) => {
-      await boardAccess(db, res.locals.user, boardId);
-      return positionPage(db, 'Column', boardId, req.query);
+      const { capabilities } = await boardAccess(db, res.locals.user, boardId);
+      return positionPage(db, 'Column', boardId, req.query, capabilities);
     },
     { isolationLevel: 'RepeatableRead' },
   );

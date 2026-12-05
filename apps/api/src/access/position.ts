@@ -1,7 +1,12 @@
-import { domainIdSchema, placementSchema } from '@gab/shared';
+import {
+  archivedListQuerySchema,
+  domainIdSchema,
+  placementSchema,
+  type BoardAction,
+} from '@gab/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 import { z } from 'zod';
-import { conflict, missing, type AccessDb } from './index.js';
+import { conflict, forbidden, missing, type AccessDb } from './index.js';
 import { page, pageQuery } from './page.js';
 
 // Only these fixed SQL identifiers are interpolated. All request values are bound.
@@ -79,16 +84,21 @@ const cursorKey = z.templateLiteral([
   ':',
   domainIdSchema,
 ]);
+// Archived rows are listed only to maintainers, so they can find and restore them.
 export async function positionPage(
   db: AccessDb,
   kind: 'Group' | 'Column',
   boardId: string,
   query: unknown,
+  capabilities: readonly BoardAction[],
 ) {
-  const scope = kind + ':' + boardId;
+  const archived = archivedListQuerySchema.parse(query).archived === 'true';
+  const write = kind === 'Group' ? 'group.write' : 'column.write';
+  if (archived && !capabilities.includes(write)) throw forbidden();
+  const scope = kind + ':' + boardId + (archived ? ':archived' : '');
   const { after, limit } = pageQuery(query, scope, cursorKey);
   const rows = await db.$queryRawUnsafe<Key[]>(
-    `SELECT * FROM "${kind}" WHERE "boardId" = $1::uuid AND "archivedAt" IS NULL
+    `SELECT * FROM "${kind}" WHERE "boardId" = $1::uuid AND "archivedAt" IS ${archived ? 'NOT ' : ''}NULL
      ${after ? `AND (${position}, id) > ($3, $4::uuid)` : ''}
      ORDER BY ${position}, id LIMIT $2`,
     boardId,

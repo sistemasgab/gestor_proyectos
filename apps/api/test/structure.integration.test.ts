@@ -263,3 +263,52 @@ it('keeps an item archived while its group is archived', async () => {
   await api.patch('groups/' + group.id, { archived: false }).expect(200);
   await api.patch('items/' + item.id, { archived: false }).expect(200);
 });
+
+it('keeps an item position when the same group id differs only in case', async () => {
+  const { board, session } = await ownedBoardFixture();
+  const api = client(session),
+    base = 'boards/' + board.id;
+  const group = (await api.post(base + '/groups', { name: 'G' }).expect(201))
+    .body;
+  const first = (
+    await api
+      .post(base + '/items', { groupId: group.id, name: 'First' })
+      .expect(201)
+  ).body;
+  await api.post(base + '/items', { groupId: group.id, name: 'Second' });
+  const moved = (
+    await api
+      .patch('items/' + first.id, { groupId: group.id.toUpperCase() })
+      .expect(200)
+  ).body;
+  expect(moved.position).toBe(first.position);
+});
+
+it.each(['groups', 'columns'] as const)(
+  'lists archived %s for maintainers so they can be restored',
+  async (kind) => {
+    const { board, workspace, session } = await ownedBoardFixture();
+    const api = client(session),
+      list = 'boards/' + board.id + '/' + kind;
+    const fields =
+      kind === 'groups'
+        ? { name: 'Old' }
+        : { title: 'Old', type: 'text', settings: {} };
+    const row = (await api.post(list, fields).expect(201)).body;
+    await api.delete(kind + '/' + row.id).expect(204);
+    expect((await api.get(list).expect(200)).body.items).toEqual([]);
+    const archived = (await api.get(list + '?archived=true').expect(200)).body;
+    expect(archived.items.map((x: { id: string }) => x.id)).toEqual([row.id]);
+    const viewer = await seed('viewer@test.local', 'member');
+    await db.workspaceMember.create({
+      data: { workspaceId: workspace.id, userId: viewer.id, role: 'member' },
+    });
+    await db.boardMember.create({
+      data: { boardId: board.id, userId: viewer.id, role: 'viewer' },
+    });
+    await client(await cookie(viewer.email))
+      .get(list + '?archived=true')
+      .expect(403);
+    await api.get(list + '?archived=yes').expect(400);
+  },
+);

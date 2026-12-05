@@ -27,6 +27,9 @@ export const placementSchema = z.strictObject({
   beforeId: domainIdSchema.nullish(),
 });
 const placement = placementSchema.optional();
+export const archivedListQuerySchema = z.object({
+  archived: z.enum(['true', 'false']).optional(),
+});
 const archived = z.boolean();
 const notEmpty = (value: object) => Object.keys(value).length > 0;
 

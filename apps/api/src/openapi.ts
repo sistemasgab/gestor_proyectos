@@ -86,6 +86,15 @@ const pathId = (name: string) => ({
     name === 'userId' ? contracts.authUserIdSchema : contracts.domainIdSchema,
   ),
 });
+const archivedPaging = () => [
+  ...paging,
+  {
+    name: 'archived',
+    in: 'query',
+    description: 'List archived rows instead (board maintainers only)',
+    schema: { type: 'string', enum: ['true', 'false'] },
+  },
+];
 const paging = [
   {
     name: 'limit',
@@ -214,7 +223,7 @@ export const openapi = {
       parameters: [pathId('boardId')],
       get: {
         ...operation('List active groups in position order', 200, 'GroupPage'),
-        parameters: paging,
+        parameters: archivedPaging(),
       },
       post: operation('Create group', 201, 'Group', 'CreateGroup'),
     },
@@ -231,7 +240,7 @@ export const openapi = {
           200,
           'ColumnPage',
         ),
-        parameters: paging,
+        parameters: archivedPaging(),
       },
       post: operation('Create column', 201, 'Column', 'CreateColumn'),
     },

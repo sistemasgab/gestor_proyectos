@@ -70,7 +70,8 @@ items.patch('/:itemId', async (req, res) => {
     assertWritable(row.archivedAt, patch);
     const { placement, archived, ...data } = patch;
 
-    const groupId = data.groupId ?? row.groupId;
+    // UUIDs are case-insensitive; stored ids are lowercase.
+    const groupId = (data.groupId ?? row.groupId).toLowerCase();
     // Restoring an item must not resurface it inside an archived group.
     if (data.groupId || placement || archived === false)
       await writableGroup(db, row.boardId, groupId);
