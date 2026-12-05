@@ -124,7 +124,15 @@ describe('HTTP contracts', () => {
     expect(Object.keys(body.paths).sort()).toEqual([
       '/health',
       '/v1/admin/users/{userId}/reset-link',
+      '/v1/boards',
+      '/v1/boards/{boardId}',
+      '/v1/boards/{boardId}/members',
+      '/v1/boards/{boardId}/members/{userId}',
       '/v1/me',
+      '/v1/workspaces',
+      '/v1/workspaces/{workspaceId}',
+      '/v1/workspaces/{workspaceId}/members',
+      '/v1/workspaces/{workspaceId}/members/{userId}',
     ]);
     expect(body.components.schemas.ApiError.properties.code.enum).toContain(
       'INTERNAL_ERROR',

@@ -1,105 +1,23 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { getPrismaClient } from '@gab/db';
-import request from 'supertest';
-import { beforeAll, beforeEach, afterAll, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
-import { createAuth, sessionResolver } from '../src/auth/config.js';
+import { expect, it } from 'vitest';
+import { createEmailSender } from '../src/email/index.js';
 import {
-  FakeEmailSender,
-  createEmailSender,
-  type EmailSender,
-} from '../src/email/index.js';
-import { readEnv } from '../src/env.js';
-import { createLogger } from '../src/logging.js';
-
-// Refuse a normal application database before deploying or truncating anything.
-const url =
-  process.env.TEST_DATABASE_URL ??
-  'postgresql://gab:gab@127.0.0.1:55433/gab_test';
-if (!new URL(url).pathname.endsWith('_test'))
-  throw Error('Use a dedicated *_test database');
-process.env.DATABASE_URL = url;
-const db = getPrismaClient();
-const base = 'http://127.0.0.1:3000';
-const env = readEnv({
-  NODE_ENV: 'test',
-  BETTER_AUTH_URL: base,
-  WEB_URL: 'http://127.0.0.1:5173',
-  BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
-  LOG_LEVEL: 'info',
-  EMAIL_FROM: 'no-reply@test.local',
-  RESET_LINK_RATE_LIMIT_MAX: '4',
-});
-let logs = '';
-const logger = createLogger(env, {
-  write(line: string) {
-    logs += line;
-  },
-});
-const fake = new FakeEmailSender();
-function setup(sender: EmailSender = fake, max = 30, production = false) {
-  const auth = createAuth(
-    {
-      ...env,
-      NODE_ENV: production ? 'production' : 'test',
-      AUTH_RATE_LIMIT_MAX: max,
-    },
-    db,
-    sender,
-    logger,
-  );
-  const app = createApp({
-    env,
-    logger,
-    auth,
-    resolveSession: sessionResolver(auth),
-  });
-  return { auth, http: request(app) };
-}
-let ctx: ReturnType<typeof setup>;
-const password = randomBytes(20).toString('hex');
-const adminEmail = 'admin@test.local';
-const email = 'member@test.local';
-beforeAll(() => {
-  const dbDir = new URL('../../../packages/db/', import.meta.url);
-  const prisma = createRequire(new URL('package.json', dbDir)).resolve(
-    'prisma/build/index.js',
-  );
-  execFileSync(process.execPath, [prisma, 'migrate', 'deploy'], {
-    cwd: dbDir,
-    env: { ...process.env, DIRECT_URL: url },
-    stdio: 'pipe',
-  });
-}, 60000);
-beforeEach(async () => {
-  await db.$executeRawUnsafe(
-    'TRUNCATE TABLE "activityLog","session","account","verification","rateLimit","user" CASCADE',
-  );
-  logs = '';
-  fake.outbox.length = 0;
-  ctx = setup();
-});
-afterAll(() => db.$disconnect());
-const post = (path: string, body: Record<string, unknown>, cookie = '') =>
-  ctx.http
-    .post('/api/auth' + path)
-    .set('Cookie', cookie)
-    .send(body);
-async function seed(email: string, role: 'member' | 'admin') {
-  return (
-    await ctx.auth.api.createUser({
-      body: { email, name: role, password, role },
-    })
-  ).user;
-}
-const login = (address: string, pw = password) =>
-  post('/sign-in/email', { email: address, password: pw });
-async function cookie(address: string) {
-  const res = await login(address).expect(200);
-  return String(res.headers['set-cookie'][0]).split(';')[0]!;
-}
+  adminEmail,
+  email,
+  env,
+  db,
+  logger,
+  logs,
+  fake,
+  ctx,
+  password,
+  post,
+  seed,
+  login,
+  cookie,
+  resetApp,
+} from './support/integration.js';
 const me = (c: string) => ctx.http.get('/v1/me').set('Cookie', c);
 const reset = (address: string) =>
   post('/request-password-reset', { email: address });
@@ -215,15 +133,15 @@ it('changes only the verified new address, preserving id and role', async () => 
   });
 });
 it('persists rate limits across auth instances', async () => {
-  ctx = setup(fake, 2);
+  resetApp(fake, 2);
   await login(email).expect(401);
   await login(email).expect(401);
-  ctx = setup(fake, 2);
+  resetApp(fake, 2);
   await login(email).expect(429);
   expect(await db.rateLimit.count()).toBeGreaterThan(0);
 });
 it('sets HttpOnly and Secure on production cookies', async () => {
-  ctx = setup(fake, 30, true);
+  resetApp(fake, 30, true);
   await seed(email, 'member');
   const result = await login(email).expect(200);
   expect(result.headers['set-cookie'][0]).toMatch(/HttpOnly/i);
@@ -239,7 +157,7 @@ it('delivers a reset message via SMTP to Mailpit', async (t) => {
     t.skip('Mailpit REST API is unreachable');
     return;
   }
-  ctx = setup(
+  resetApp(
     createEmailSender(
       {
         ...env,
@@ -271,7 +189,7 @@ it('delivers a reset message via SMTP to Mailpit', async (t) => {
 });
 
 it('does not reveal delivery failures in the reset response', async () => {
-  ctx = setup({
+  resetApp({
     async send() {
       throw Object.assign(new Error('private transport diagnostics'), {
         code: 'ECONNRESET',
@@ -400,7 +318,7 @@ it('serializes issuers and shares the database quota across instances', async ()
     200, 200, 200, 200, 429,
   ]);
   expect(await db.verification.count({ where: { value: id } })).toBe(1);
-  ctx = setup();
+  resetApp();
   await issue(id, admin).expect(429);
   await db.rateLimit.updateMany({
     where: { key: { startsWith: 'admin-reset-link:' } },
@@ -454,7 +372,7 @@ it.each(['sign-in', 'forget-password'])(
   },
 );
 it('does not trust caller-supplied addresses for auth rate limiting', async () => {
-  ctx = setup(fake, 1);
+  resetApp(fake, 1);
   await login(email).expect(401);
   await login(email)
     .set('x-forwarded-for', '192.0.2.1')
@@ -501,7 +419,7 @@ it('waits for detached auth email delivery when draining', async () => {
   const blocked = new Promise<void>((resolve) => {
     complete = resolve;
   });
-  ctx = setup({
+  resetApp({
     async send() {
       await blocked;
       return { id: randomUUID() };

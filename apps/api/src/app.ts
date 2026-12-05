@@ -1,3 +1,5 @@
+import { workspaces } from './workspaces/routes.js';
+import { boards } from './boards/routes.js';
 import { issueResetLink } from './auth/reset-link.js';
 import { toNodeHandler } from 'better-auth/node';
 import { freshSessionResolver, type Auth } from './auth/config.js';
@@ -56,6 +58,8 @@ export function createApp({
       requireAuth(freshSessionResolver(auth)),
       issueResetLink(env),
     );
+  app.use('/v1/workspaces', requireAuth(resolveSession), workspaces);
+  app.use('/v1/boards', requireAuth(resolveSession), boards);
   app.get('/v1/openapi.json', (_req, res) => res.json(openapi));
   app.use(() => {
     throw new AppError('NOT_FOUND', 404, 'Route not found');

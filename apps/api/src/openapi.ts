@@ -1,3 +1,4 @@
+import * as contracts from '@gab/shared';
 import { userIdSchema } from './auth/reset-link.js';
 import { apiErrorSchema, resetLinkResponseSchema } from '@gab/shared';
 import { z } from 'zod';
@@ -5,6 +6,25 @@ import { sessionUserSchema } from './auth.js';
 
 export const healthSchema = z.object({ status: z.literal('ok') });
 const schemas = {
+  Workspace: contracts.workspaceSchema,
+  WorkspacePage: contracts.paginatedResponseSchema(contracts.workspaceSchema),
+  WorkspaceMember: contracts.workspaceMemberSchema,
+  WorkspaceMembers: contracts.paginatedResponseSchema(
+    contracts.workspaceMemberSchema,
+  ),
+  Board: contracts.boardSchema,
+  BoardDetail: contracts.boardDetailSchema,
+  BoardPage: contracts.paginatedResponseSchema(contracts.boardSchema),
+  BoardMember: contracts.boardMemberSchema,
+  BoardMembers: contracts.paginatedResponseSchema(contracts.boardMemberSchema),
+  CreateWorkspace: contracts.createWorkspaceSchema,
+  UpdateWorkspace: contracts.updateWorkspaceSchema,
+  AddWorkspaceMember: contracts.addWorkspaceMemberSchema,
+  UpdateWorkspaceMember: contracts.workspaceMemberRoleSchema,
+  CreateBoard: contracts.createBoardSchema,
+  UpdateBoard: contracts.updateBoardSchema,
+  AddBoardMember: contracts.addBoardMemberSchema,
+  UpdateBoardMember: contracts.boardMemberRoleSchema,
   ResetLink: resetLinkResponseSchema,
   ResetLinkForbidden: apiErrorSchema.extend({
     code: z.enum(['FORBIDDEN', 'SESSION_NOT_FRESH']),
@@ -23,10 +43,162 @@ function response(schema: keyof typeof schemas, description: string) {
     },
   };
 }
+type SchemaName = keyof typeof schemas;
+function operation(
+  summary: string,
+  status: 200 | 201 | 204,
+  output?: SchemaName,
+  input?: SchemaName,
+) {
+  return {
+    summary,
+    ...(input
+      ? { requestBody: { required: true, ...response(input, 'Request body') } }
+      : {}),
+    responses: {
+      [status]: output
+        ? response(output, 'Success')
+        : { description: 'No content' },
+      400: response('ApiError', 'Invalid input'),
+      401: response('ApiError', 'Authentication required'),
+      403: response('ApiError', 'Insufficient permissions'),
+      404: response('ApiError', 'Resource not found'),
+      409: response('ApiError', 'Conflicting change'),
+    },
+  };
+}
+const pathId = (name: string) => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: z.toJSONSchema(
+    name === 'userId' ? contracts.authUserIdSchema : contracts.domainIdSchema,
+  ),
+});
+const paging = [
+  {
+    name: 'limit',
+    in: 'query',
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+  },
+  {
+    name: 'cursor',
+    in: 'query',
+    schema: z.toJSONSchema(
+      contracts.paginationQuerySchema.shape.cursor.unwrap(),
+    ),
+  },
+];
 export const openapi = {
   openapi: '3.1.0',
   info: { title: 'GAB API', version: '0.1.0' },
   paths: {
+    '/v1/workspaces': {
+      get: {
+        ...operation('List visible workspaces', 200, 'WorkspacePage'),
+        parameters: paging,
+      },
+      post: operation(
+        'Create a workspace as a global administrator',
+        201,
+        'Workspace',
+        'CreateWorkspace',
+      ),
+    },
+    '/v1/workspaces/{workspaceId}': {
+      parameters: [pathId('workspaceId')],
+      patch: operation(
+        'Update a workspace as its administrator',
+        200,
+        'Workspace',
+        'UpdateWorkspace',
+      ),
+    },
+    '/v1/workspaces/{workspaceId}/members': {
+      parameters: [pathId('workspaceId')],
+      get: {
+        ...operation(
+          'List workspace members as its administrator',
+          200,
+          'WorkspaceMembers',
+        ),
+        parameters: paging,
+      },
+      post: operation(
+        'Add a workspace member',
+        201,
+        'WorkspaceMember',
+        'AddWorkspaceMember',
+      ),
+    },
+    '/v1/workspaces/{workspaceId}/members/{userId}': {
+      parameters: [pathId('workspaceId'), pathId('userId')],
+      patch: operation(
+        'Change a workspace role',
+        200,
+        'WorkspaceMember',
+        'UpdateWorkspaceMember',
+      ),
+      delete: operation('Remove a workspace member', 204),
+    },
+    '/v1/boards': {
+      get: {
+        ...operation('List visible boards', 200, 'BoardPage'),
+        parameters: [
+          {
+            name: 'workspaceId',
+            in: 'query',
+            required: true,
+            schema: z.toJSONSchema(contracts.domainIdSchema),
+          },
+          ...paging,
+        ],
+      },
+      post: operation(
+        'Create a board as a workspace member',
+        201,
+        'Board',
+        'CreateBoard',
+      ),
+    },
+    '/v1/boards/{boardId}': {
+      parameters: [pathId('boardId')],
+      get: operation(
+        'Read a board and effective capabilities',
+        200,
+        'BoardDetail',
+      ),
+      patch: operation(
+        'Update a board as its owner',
+        200,
+        'Board',
+        'UpdateBoard',
+      ),
+      delete: operation('Archive a board as its owner', 204),
+    },
+    '/v1/boards/{boardId}/members': {
+      parameters: [pathId('boardId')],
+      get: {
+        ...operation('List board members as its owner', 200, 'BoardMembers'),
+        parameters: paging,
+      },
+      post: operation(
+        'Add a board member',
+        201,
+        'BoardMember',
+        'AddBoardMember',
+      ),
+    },
+    '/v1/boards/{boardId}/members/{userId}': {
+      parameters: [pathId('boardId'), pathId('userId')],
+      patch: operation(
+        'Change a board role',
+        200,
+        'BoardMember',
+        'UpdateBoardMember',
+      ),
+      delete: operation('Remove a board member', 204),
+    },
     '/health': {
       get: { responses: { 200: response('Health', 'Process is healthy') } },
     },
@@ -70,7 +242,14 @@ export const openapi = {
     schemas: Object.fromEntries(
       Object.entries(schemas).map(([name, schema]) => [
         name,
-        { $id: 'urn:gab:api:' + name, ...z.toJSONSchema(schema) },
+        {
+          $id: 'urn:gab:api:' + name,
+          ...z.toJSONSchema(schema, {
+            // CreateBoard defaults visibility on output; callers may omit it on input.
+            // Other registered request bodies have identical input and output contracts.
+            io: name === 'CreateBoard' ? 'input' : 'output',
+          }),
+        },
       ]),
     ),
   },
