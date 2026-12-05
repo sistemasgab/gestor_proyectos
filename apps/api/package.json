@@ -17,6 +17,7 @@
     "@sentry/node": "11.23.0",
     "cors": "2.8.6",
     "express": "5.3.0",
+    "fractional-indexing": "4.0.0",
     "helmet": "8.3.0",
     "nodemailer": "10.6.3",
     "pino": "10.4.0",

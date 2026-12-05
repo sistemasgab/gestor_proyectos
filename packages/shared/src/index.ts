@@ -58,3 +58,4 @@ export * from './access.js';
 export const boardListQuerySchema = paginationQuerySchema.extend({
   workspaceId: domainIdSchema,
 });
+export * from './structure.js';
