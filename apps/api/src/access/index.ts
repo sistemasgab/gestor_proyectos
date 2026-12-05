@@ -144,15 +144,19 @@ export async function boardAccess(
   // DELETE requests board.archive without a patch; repeating it performs no write.
   const alreadyArchived =
     action === 'board.archive' && !patch && board.archivedAt;
-  if (action !== 'board.view' && !alreadyArchived) {
+  // Archived content is read-only, but access stays manageable so an owner can
+  // hand off ownership (e.g. before offboarding) without unarchiving the board
+  // or its workspace, which would briefly restore access to other readers.
+  if (
+    action !== 'board.view' &&
+    action !== 'board.members.manage' &&
+    !alreadyArchived
+  ) {
     assertWritable(workspace.archivedAt);
-    // Archived content is read-only, but access stays manageable so an owner can
-    // hand off ownership (e.g. before offboarding) without unarchiving the board.
-    if (action !== 'board.members.manage')
-      assertWritable(
-        board.archivedAt,
-        action === 'board.archive' ? patch : undefined,
-      );
+    assertWritable(
+      board.archivedAt,
+      action === 'board.archive' ? patch : undefined,
+    );
   }
   return { board, role, workspaceRole, capabilities };
 }

@@ -234,3 +234,34 @@ it('removes members from an archived workspace without reactivating it', async (
       .archivedAt,
   ).not.toBeNull();
 });
+
+it('hands off board ownership inside an archived workspace before removal', async () => {
+  const { admin, member, workspace, board, session } =
+    await ownedBoardFixture();
+  await db.workspace.update({
+    where: { id: workspace.id },
+    data: { archivedAt: new Date() },
+  });
+  const boardPath = `/v1/boards/${board.id}`;
+  await ctx.http
+    .post(boardPath + '/members')
+    .set('Cookie', session)
+    .send({ userId: admin.id, role: 'owner' })
+    .expect(201);
+  await ctx.http
+    .patch(boardPath)
+    .set('Cookie', session)
+    .send({ name: 'Blocked' })
+    .expect(409);
+  await ctx.http
+    .delete(`/v1/workspaces/${workspace.id}/members/${member.id}`)
+    .set('Cookie', session)
+    .expect(204);
+  expect(
+    await db.board.findUniqueOrThrow({ where: { id: board.id } }),
+  ).toMatchObject({ ownerId: admin.id });
+  expect(
+    (await db.workspace.findUniqueOrThrow({ where: { id: workspace.id } }))
+      .archivedAt,
+  ).not.toBeNull();
+});
