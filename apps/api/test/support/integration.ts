@@ -50,6 +50,7 @@ function setup(sender: EmailSender = fake, max = 30, production = false) {
     env,
     logger,
     auth,
+    emailSender: sender,
     resolveSession: sessionResolver(auth),
   });
   return { auth, http: request(app) };

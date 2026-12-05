@@ -1,3 +1,7 @@
+import {
+  onAssignment,
+  type ScheduleNotifications,
+} from '../notifications/create.js';
 import { isDeepStrictEqual } from 'node:util';
 import { logActivity } from './activity.js';
 import { Router } from 'express';
@@ -165,57 +169,78 @@ boardItems.get('/:boardId/items', async (req, res) => {
   send(res, itemPageSchema, result);
 });
 
-items.patch('/:itemId/columns/:columnId', async (req, res) => {
-  const itemId = domainIdSchema.parse(req.params.itemId),
-    columnId = domainIdSchema.parse(req.params.columnId);
-  const actor = res.locals.user;
-  const row = await mutate(async (db) => {
-    const item = await db.item.findUnique({ where: { id: itemId } });
-    if (!item) throw missing();
-    const { board } = await boardAccess(db, actor, item.boardId, 'item.write');
-    const column = await db.column.findUnique({
-      where: { id_boardId: { id: columnId, boardId: board.id } },
-    });
-    if (!column) throw missing();
-    assertWritable(item.archivedAt);
-    assertWritable(column.archivedAt);
-    const input = setColumnValueSchema.parse(req.body);
-    if (input.value === null && column.type !== 'files') {
-      const { count } = await db.columnValue.deleteMany({
-        where: { itemId, columnId },
+export function itemValues(schedule: ScheduleNotifications) {
+  return Router().patch('/:itemId/columns/:columnId', async (req, res) => {
+    const itemId = domainIdSchema.parse(req.params.itemId),
+      columnId = domainIdSchema.parse(req.params.columnId);
+    const actor = res.locals.user;
+    const { row, deliveries } = await mutate(async (db) => {
+      const item = await db.item.findUnique({ where: { id: itemId } });
+      if (!item) throw missing();
+      const { board } = await boardAccess(
+        db,
+        actor,
+        item.boardId,
+        'item.write',
+      );
+      const column = await db.column.findUnique({
+        where: { id_boardId: { id: columnId, boardId: board.id } },
       });
-      if (count)
-        await logActivity(db, item.id, actor.id, {
-          action: 'item.value_cleared',
-          metadata: { columnId: column.id },
+      if (!column) throw missing();
+      assertWritable(item.archivedAt);
+      assertWritable(column.archivedAt);
+      const input = setColumnValueSchema.parse(req.body);
+      if (input.value === null && column.type !== 'files') {
+        const { count } = await db.columnValue.deleteMany({
+          where: { itemId, columnId },
         });
-      return null;
-    }
-    const value = parseColumnValue(column.type, column.settings, input.value);
-    if (typeof value === 'object' && 'userIds' in value) {
-      const count = await db.workspaceMember.count({
-        where: {
-          workspaceId: board.workspaceId,
-          userId: { in: value.userIds },
-        },
+        if (count)
+          await logActivity(db, item.id, actor.id, {
+            action: 'item.value_cleared',
+            metadata: { columnId: column.id },
+          });
+        return { row: null, deliveries: [] };
+      }
+      const value = parseColumnValue(column.type, column.settings, input.value);
+      if (typeof value === 'object' && 'userIds' in value) {
+        const count = await db.workspaceMember.count({
+          where: {
+            workspaceId: board.workspaceId,
+            userId: { in: value.userIds },
+          },
+        });
+        if (count !== value.userIds.length)
+          throw conflict('Every assigned user must be a workspace member');
+      }
+      const where = { itemId_columnId: { itemId, columnId } };
+      const previous = await db.columnValue.findUnique({ where });
+      if (previous && isDeepStrictEqual(previous.value, value))
+        return { row: previous, deliveries: [] };
+      await logActivity(db, item.id, actor.id, {
+        action: 'item.value_set',
+        metadata: { columnId: column.id },
       });
-      if (count !== value.userIds.length)
-        throw conflict('Every assigned user must be a workspace member');
-    }
-    const where = { itemId_columnId: { itemId, columnId } };
-    const previous = await db.columnValue.findUnique({ where });
-    if (previous && isDeepStrictEqual(previous.value, value)) return previous;
-    await logActivity(db, item.id, actor.id, {
-      action: 'item.value_set',
-      metadata: { columnId: column.id },
+      const data = { value, updatedById: actor.id };
+      const row = await db.columnValue.upsert({
+        where,
+        create: { itemId, columnId, boardId: board.id, ...data },
+        update: data,
+      });
+      const deliveries =
+        typeof value === 'object' && 'userIds' in value
+          ? await onAssignment(
+              db,
+              board,
+              item,
+              actor.id,
+              previous?.value,
+              value.userIds,
+            )
+          : [];
+      return { row, deliveries };
     });
-    const data = { value, updatedById: actor.id };
-    return db.columnValue.upsert({
-      where,
-      create: { itemId, columnId, boardId: board.id, ...data },
-      update: data,
-    });
+    schedule(deliveries);
+    if (!row) return res.sendStatus(204);
+    send(res, storedColumnValueSchema, row);
   });
-  if (!row) return res.sendStatus(204);
-  send(res, storedColumnValueSchema, row);
-});
+}

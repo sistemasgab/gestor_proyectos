@@ -6,6 +6,11 @@ import { sessionUserSchema } from './auth.js';
 
 export const healthSchema = z.object({ status: z.literal('ok') });
 const schemas = {
+  Notification: contracts.notificationSchema,
+  NotificationPage: contracts.notificationPageSchema,
+  NotificationRead: contracts.notificationReadSchema,
+  Preferences: contracts.notificationPreferencesSchema,
+  UnreadCount: contracts.unreadCountSchema,
   Workspace: contracts.workspaceSchema,
   WorkspacePage: contracts.paginatedResponseSchema(contracts.workspaceSchema),
   WorkspaceMember: contracts.workspaceMemberSchema,
@@ -132,6 +137,51 @@ export const openapi = {
   openapi: '3.1.0',
   info: { title: 'GAB API', version: '0.1.0' },
   paths: {
+    '/v1/me/preferences': {
+      get: operation('Read your notification preferences', 200, 'Preferences'),
+      patch: operation(
+        'Update your notification preferences',
+        200,
+        'Preferences',
+        'Preferences',
+      ),
+    },
+    '/v1/notifications': {
+      get: {
+        ...operation(
+          'List your visible notifications newest first',
+          200,
+          'NotificationPage',
+        ),
+        parameters: [
+          ...paging,
+          {
+            name: 'unread',
+            in: 'query',
+            schema: { type: 'string', enum: ['true', 'false'] },
+          },
+        ],
+      },
+    },
+    '/v1/notifications/{notificationId}': {
+      parameters: [pathId('notificationId')],
+      patch: operation(
+        'Mark your notification read or unread',
+        200,
+        'Notification',
+        'NotificationRead',
+      ),
+    },
+    '/v1/notifications/read-all': {
+      post: operation('Mark all your visible notifications read', 204),
+    },
+    '/v1/notifications/unread-count': {
+      get: operation(
+        'Count your visible unread notifications',
+        200,
+        'UnreadCount',
+      ),
+    },
     '/v1/workspaces': {
       get: {
         ...operation('List visible workspaces', 200, 'WorkspacePage'),

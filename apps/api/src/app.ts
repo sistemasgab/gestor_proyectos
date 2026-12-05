@@ -1,5 +1,8 @@
-import { comments, itemFeeds } from './comments/routes.js';
-import { boardItems, items } from './items/routes.js';
+import { notificationDelivery } from './notifications/create.js';
+import { notifications, preferences } from './notifications/routes.js';
+import type { EmailSender } from './email/port.js';
+import { comments, itemFeeds, createComment } from './comments/routes.js';
+import { boardItems, items, itemValues } from './items/routes.js';
 import { boardColumns, columns } from './columns/routes.js';
 import { boardGroups, groups } from './groups/routes.js';
 import { workspaces } from './workspaces/routes.js';
@@ -18,6 +21,7 @@ import { requestLogger } from './logging.js';
 import { healthSchema, openapi } from './openapi.js';
 
 interface Dependencies {
+  emailSender: EmailSender;
   auth?: Auth;
   env: Env;
   logger: Logger;
@@ -27,10 +31,12 @@ interface Dependencies {
 export function createApp({
   env,
   logger,
+  emailSender,
   resolveSession,
   reportError,
   auth,
 }: Dependencies) {
+  const schedule = notificationDelivery(emailSender, env.WEB_URL, logger);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
@@ -65,7 +71,16 @@ export function createApp({
   app.use('/v1/workspaces', requireAuth(resolveSession), workspaces);
   app.use('/v1/groups', requireAuth(resolveSession), groups);
   app.use('/v1/columns', requireAuth(resolveSession), columns);
-  app.use('/v1/items', requireAuth(resolveSession), items, itemFeeds);
+  app.use(
+    '/v1/items',
+    requireAuth(resolveSession),
+    items,
+    itemFeeds,
+    itemValues(schedule),
+    createComment(schedule),
+  );
+  app.use('/v1/notifications', requireAuth(resolveSession), notifications);
+  app.use('/v1/me/preferences', requireAuth(resolveSession), preferences);
   app.use('/v1/comments', requireAuth(resolveSession), comments);
   app.use(
     '/v1/boards',

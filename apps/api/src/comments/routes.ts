@@ -1,3 +1,7 @@
+import {
+  onComment,
+  type ScheduleNotifications,
+} from '../notifications/create.js';
 import { Router } from 'express';
 import {
   activityPageSchema,
@@ -39,26 +43,37 @@ itemFeeds.get('/:itemId/activity', async (req, res) => {
     await itemFeed('activity', id, res.locals.user, req.query),
   );
 });
-itemFeeds.post('/:itemId/comments', async (req, res) => {
-  const id = domainIdSchema.parse(req.params.itemId),
-    actor = res.locals.user;
-  const row = await mutate(async (db) => {
-    const item = await db.item.findUnique({ where: { id } });
-    if (!item) throw missing();
-    await boardAccess(db, actor, item.boardId, 'comment.write');
-    assertWritable(item.archivedAt);
-    const { body } = commentBodySchema.parse(req.body);
-    const comment = await db.comment.create({
-      data: { itemId: item.id, authorId: actor.id, body },
+export function createComment(schedule: ScheduleNotifications) {
+  return Router().post('/:itemId/comments', async (req, res) => {
+    const id = domainIdSchema.parse(req.params.itemId),
+      actor = res.locals.user;
+    const { row, deliveries } = await mutate(async (db) => {
+      const item = await db.item.findUnique({ where: { id } });
+      if (!item) throw missing();
+      const { board } = await boardAccess(
+        db,
+        actor,
+        item.boardId,
+        'comment.write',
+      );
+      assertWritable(item.archivedAt);
+      const { body } = commentBodySchema.parse(req.body);
+      const comment = await db.comment.create({
+        data: { itemId: item.id, authorId: actor.id, body },
+      });
+      await logActivity(db, item.id, actor.id, {
+        action: 'comment.created',
+        metadata: { commentId: comment.id },
+      });
+      return {
+        row: comment,
+        deliveries: await onComment(db, board, item, actor.id, comment.id),
+      };
     });
-    await logActivity(db, item.id, actor.id, {
-      action: 'comment.created',
-      metadata: { commentId: comment.id },
-    });
-    return comment;
+    schedule(deliveries);
+    send(res.status(201), commentSchema, row);
   });
-  send(res.status(201), commentSchema, row);
-});
+}
 
 async function writableComment(
   db: AccessDb,

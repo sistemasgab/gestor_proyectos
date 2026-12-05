@@ -5,7 +5,8 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html: string;
-  tag: 'password-reset' | 'verification-otp' | 'change-email-otp';
+  tag:
+    'password-reset' | 'verification-otp' | 'change-email-otp' | 'notification';
 }
 
 export interface EmailSender {
