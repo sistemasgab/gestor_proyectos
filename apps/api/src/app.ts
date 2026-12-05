@@ -1,3 +1,6 @@
+import { boardItems, items } from './items/routes.js';
+import { boardColumns, columns } from './columns/routes.js';
+import { boardGroups, groups } from './groups/routes.js';
 import { workspaces } from './workspaces/routes.js';
 import { boards } from './boards/routes.js';
 import { issueResetLink } from './auth/reset-link.js';
@@ -59,7 +62,17 @@ export function createApp({
       issueResetLink(env),
     );
   app.use('/v1/workspaces', requireAuth(resolveSession), workspaces);
-  app.use('/v1/boards', requireAuth(resolveSession), boards);
+  app.use('/v1/groups', requireAuth(resolveSession), groups);
+  app.use('/v1/columns', requireAuth(resolveSession), columns);
+  app.use('/v1/items', requireAuth(resolveSession), items);
+  app.use(
+    '/v1/boards',
+    requireAuth(resolveSession),
+    boards,
+    boardGroups,
+    boardColumns,
+    boardItems,
+  );
   app.get('/v1/openapi.json', (_req, res) => res.json(openapi));
   app.use(() => {
     throw new AppError('NOT_FOUND', 404, 'Route not found');

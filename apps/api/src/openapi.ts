@@ -25,6 +25,17 @@ const schemas = {
   UpdateBoard: contracts.updateBoardSchema,
   AddBoardMember: contracts.addBoardMemberSchema,
   UpdateBoardMember: contracts.boardMemberRoleSchema,
+  Group: contracts.groupSchema,
+  CreateGroup: contracts.createGroupSchema,
+  UpdateGroup: contracts.updateGroupSchema,
+  GroupPage: contracts.paginatedResponseSchema(contracts.groupSchema),
+  Column: contracts.columnSchema,
+  CreateColumn: contracts.createColumnSchema,
+  UpdateColumn: contracts.updateColumnSchema,
+  ColumnPage: contracts.paginatedResponseSchema(contracts.columnSchema),
+  Item: contracts.itemSchema,
+  CreateItem: contracts.createItemSchema,
+  UpdateItem: contracts.updateItemSchema,
   ResetLink: resetLinkResponseSchema,
   ResetLinkForbidden: apiErrorSchema.extend({
     code: z.enum(['FORBIDDEN', 'SESSION_NOT_FRESH']),
@@ -75,6 +86,15 @@ const pathId = (name: string) => ({
     name === 'userId' ? contracts.authUserIdSchema : contracts.domainIdSchema,
   ),
 });
+const archivedPaging = () => [
+  ...paging,
+  {
+    name: 'archived',
+    in: 'query',
+    description: 'List archived rows instead (board maintainers only)',
+    schema: { type: 'string', enum: ['true', 'false'] },
+  },
+];
 const paging = [
   {
     name: 'limit',
@@ -199,6 +219,46 @@ export const openapi = {
       ),
       delete: operation('Remove a board member', 204),
     },
+    '/v1/boards/{boardId}/groups': {
+      parameters: [pathId('boardId')],
+      get: {
+        ...operation('List active groups in position order', 200, 'GroupPage'),
+        parameters: archivedPaging(),
+      },
+      post: operation('Create group', 201, 'Group', 'CreateGroup'),
+    },
+    '/v1/groups/{groupId}': {
+      parameters: [pathId('groupId')],
+      patch: operation('Update group', 200, 'Group', 'UpdateGroup'),
+      delete: operation('Archive group', 204),
+    },
+    '/v1/boards/{boardId}/columns': {
+      parameters: [pathId('boardId')],
+      get: {
+        ...operation(
+          'List active columns in position order',
+          200,
+          'ColumnPage',
+        ),
+        parameters: archivedPaging(),
+      },
+      post: operation('Create column', 201, 'Column', 'CreateColumn'),
+    },
+    '/v1/columns/{columnId}': {
+      parameters: [pathId('columnId')],
+      patch: operation('Update column', 200, 'Column', 'UpdateColumn'),
+      delete: operation('Archive column', 204),
+    },
+    '/v1/boards/{boardId}/items': {
+      parameters: [pathId('boardId')],
+      post: operation('Create item', 201, 'Item', 'CreateItem'),
+    },
+    '/v1/items/{itemId}': {
+      parameters: [pathId('itemId')],
+      get: operation('Read an item', 200, 'Item'),
+      patch: operation('Update item', 200, 'Item', 'UpdateItem'),
+      delete: operation('Archive item', 204),
+    },
     '/health': {
       get: { responses: { 200: response('Health', 'Process is healthy') } },
     },
@@ -246,8 +306,8 @@ export const openapi = {
           $id: 'urn:gab:api:' + name,
           ...z.toJSONSchema(schema, {
             // CreateBoard defaults visibility on output; callers may omit it on input.
-            // Other registered request bodies have identical input and output contracts.
-            io: name === 'CreateBoard' ? 'input' : 'output',
+            // Column creation also defaults settings for types that accept empty settings.
+            io: name.startsWith('Create') ? 'input' : 'output',
           }),
         },
       ]),
