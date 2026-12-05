@@ -296,3 +296,29 @@ it('requires board creators to belong to the workspace, even global admins', asy
     .send(body)
     .expect(201);
 });
+
+it('hands off ownership of an archived board without unarchiving it', async () => {
+  const { admin, member, workspace, board, session } =
+    await ownedBoardFixture();
+  const path = '/v1/boards/' + board.id;
+  const wsMember = '/v1/workspaces/' + workspace.id + '/members/' + member.id;
+  await ctx.http.delete(path).set('Cookie', session).expect(204);
+  await ctx.http.delete(wsMember).set('Cookie', session).expect(409);
+  await ctx.http
+    .post(path + '/members')
+    .set('Cookie', session)
+    .send({ userId: admin.id, role: 'owner' })
+    .expect(201);
+  await ctx.http
+    .patch(path)
+    .set('Cookie', session)
+    .send({ name: 'Renamed' })
+    .expect(409);
+  await ctx.http.delete(wsMember).set('Cookie', session).expect(204);
+  expect(
+    await db.board.findUniqueOrThrow({ where: { id: board.id } }),
+  ).toMatchObject({ ownerId: admin.id, name: 'Private' });
+  expect(
+    (await db.board.findUniqueOrThrow({ where: { id: board.id } })).archivedAt,
+  ).not.toBeNull();
+});

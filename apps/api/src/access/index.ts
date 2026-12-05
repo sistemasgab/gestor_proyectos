@@ -146,10 +146,13 @@ export async function boardAccess(
     action === 'board.archive' && !patch && board.archivedAt;
   if (action !== 'board.view' && !alreadyArchived) {
     assertWritable(workspace.archivedAt);
-    assertWritable(
-      board.archivedAt,
-      action === 'board.archive' ? patch : undefined,
-    );
+    // Archived content is read-only, but access stays manageable so an owner can
+    // hand off ownership (e.g. before offboarding) without unarchiving the board.
+    if (action !== 'board.members.manage')
+      assertWritable(
+        board.archivedAt,
+        action === 'board.archive' ? patch : undefined,
+      );
   }
   return { board, role, workspaceRole, capabilities };
 }
