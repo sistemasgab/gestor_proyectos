@@ -16,6 +16,10 @@ const searchText = z
   .string()
   .max(200)
   .refine(noNul, 'NUL characters are not allowed');
+const optionId = z
+  .string()
+  .min(1)
+  .refine(noNul, 'NUL characters are not allowed');
 export const setColumnValueSchema = z.strictObject({ value: value.nullable() });
 export const storedColumnValueSchema = z.object({
   itemId: domainIdSchema,
@@ -36,7 +40,8 @@ export const itemFiltersSchema = z
       clause.extend({
         op: z.literal('any_of'),
         // Bounded like people values so one clause cannot fan out unboundedly.
-        value: z.array(searchText.min(1)).min(1).max(50),
+        // Option, label and user ids have no search-text length cap.
+        value: z.array(optionId).min(1).max(50),
       }),
       clause.extend({
         op: z.enum(['on', 'before', 'after']),

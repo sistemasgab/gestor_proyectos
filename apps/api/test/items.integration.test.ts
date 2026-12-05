@@ -245,3 +245,26 @@ it('rejects NUL text values and oversized any_of filters', async () => {
   await anyOf(Array.from({ length: 51 }, (_, i) => 'l' + i)).expect(400);
   await anyOf(['ready']).expect(200);
 });
+
+it('filters by option ids longer than the search text limit', async () => {
+  const f = await fixture();
+  const labelId = 'x'.repeat(250);
+  const status = await db.column.create({
+    data: {
+      boardId: f.board.id,
+      title: 'Long ids',
+      position: 'a1',
+      type: 'status',
+      settings: { labels: [{ id: labelId, name: 'Long', color: 'blue' }] },
+    },
+  });
+  await f.patch(status.id, { labelId }).expect(200);
+  const { body } = await f
+    .list({
+      filter: JSON.stringify([
+        { columnId: status.id, op: 'any_of', value: [labelId] },
+      ]),
+    })
+    .expect(200);
+  expect(body.items.map((i: { id: string }) => i.id)).toEqual([f.item.id]);
+});
