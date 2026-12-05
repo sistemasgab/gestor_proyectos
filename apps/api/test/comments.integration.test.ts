@@ -157,6 +157,11 @@ it('records actual item changes once and pages activity newest first', async () 
   const comment = (await f.post('Hello').expect(201)).body;
   await ctx.http.delete(f.path).set('Cookie', f.owner).expect(204);
   await ctx.http.delete(f.path).set('Cookie', f.owner).expect(204);
+  const { archivedAt } = await db.item.findUniqueOrThrow({
+    where: { id: f.item.id },
+  });
+  const rearchived = await f.patch({ archived: true }).expect(200);
+  expect(rearchived.body.archivedAt).toBe(archivedAt?.toISOString());
   await f.patch({ archived: false }).expect(200);
   await f.patch({ archived: false }).expect(200);
   const head = (await f.list('activity', { limit: 3 }).expect(200)).body;
