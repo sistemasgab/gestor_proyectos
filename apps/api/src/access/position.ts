@@ -57,11 +57,16 @@ export async function allocatePosition(
     );
     return row;
   }
-  if (after && before && (await nearest(true, after, true))?.id !== before.id)
+  // A null neighbor names that end of the list, so when both sides are given
+  // they must still be adjacent among active siblings (stale views get 409).
+  if (
+    afterId !== undefined &&
+    beforeId !== undefined &&
+    (await nearest(true, after, true))?.id !== before?.id
+  )
     throw conflict('Neighbors are not adjacent in the specified order');
   // Reserve archived keys too: restoring a row must not introduce a collision.
-  const prepend =
-    !after && !before && afterId === null && beforeId === undefined;
+  const prepend = afterId === null;
   const left = after ?? (prepend ? undefined : await nearest(false, before));
   const right = after || prepend ? await nearest(true, after) : before;
   if (left && right && left.position >= right.position)

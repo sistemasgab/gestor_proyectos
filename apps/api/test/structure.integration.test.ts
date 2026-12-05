@@ -211,7 +211,10 @@ it.each(['viewer', 'commenter', 'editor', 'non-member'] as const)(
     }
     const api = client(await cookie(user.email));
     const denial = role === 'non-member' ? 404 : 403;
-    await api.get('items/' + item.id).expect(role === 'non-member' ? 404 : 200);
+    const read = role === 'non-member' ? 404 : 200;
+    await api.get('items/' + item.id).expect(read);
+    await api.get(base + '/groups').expect(read);
+    await api.get(base + '/columns').expect(read);
     await api
       .patch('groups/' + group.id, { name: 'Edited' })
       .expect(role === 'editor' ? 200 : denial);
@@ -223,3 +226,40 @@ it.each(['viewer', 'commenter', 'editor', 'non-member'] as const)(
       .expect(denial);
   },
 );
+
+it('treats a null neighbor as the matching end of the list', async () => {
+  const { board, session } = await ownedBoardFixture();
+  const api = client(session),
+    list = 'boards/' + board.id + '/groups';
+  const a = (await api.post(list, { name: 'A' }).expect(201)).body;
+  const b = (await api.post(list, { name: 'B' }).expect(201)).body;
+  const place = (afterId: string | null, beforeId: string | null) =>
+    api.post(list, { name: 'X', placement: { afterId, beforeId } });
+  await place(a.id, null).expect(409);
+  await place(null, b.id).expect(409);
+  await place(null, null).expect(409);
+  await place(b.id, null).expect(201);
+  await place(null, a.id).expect(201);
+  const names = (await api.get(list).expect(200)).body.items.map(
+    (g: { name: string }) => g.name,
+  );
+  expect(names).toEqual(['X', 'A', 'B', 'X']);
+});
+
+it('keeps an item archived while its group is archived', async () => {
+  const { board, session } = await ownedBoardFixture();
+  const api = client(session),
+    base = 'boards/' + board.id;
+  const group = (await api.post(base + '/groups', { name: 'G' }).expect(201))
+    .body;
+  const item = (
+    await api
+      .post(base + '/items', { groupId: group.id, name: 'Task' })
+      .expect(201)
+  ).body;
+  await api.delete('items/' + item.id).expect(204);
+  await api.delete('groups/' + group.id).expect(204);
+  await api.patch('items/' + item.id, { archived: false }).expect(409);
+  await api.patch('groups/' + group.id, { archived: false }).expect(200);
+  await api.patch('items/' + item.id, { archived: false }).expect(200);
+});

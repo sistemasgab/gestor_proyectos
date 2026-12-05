@@ -71,7 +71,8 @@ items.patch('/:itemId', async (req, res) => {
     const { placement, archived, ...data } = patch;
 
     const groupId = data.groupId ?? row.groupId;
-    if (data.groupId || placement)
+    // Restoring an item must not resurface it inside an archived group.
+    if (data.groupId || placement || archived === false)
       await writableGroup(db, row.boardId, groupId);
     const position =
       placement || groupId !== row.groupId
