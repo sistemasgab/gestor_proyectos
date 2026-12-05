@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import type { ColumnType } from '@gab/shared';
 import {
+  adminEmail,
   cookie,
   ctx,
   db,
@@ -207,4 +208,22 @@ it('filters typed values with AND, empty checks and actor-relative people', asyn
     { columnId: randomUUID(), op: 'is_empty' },
   ])
     await f.list({ filter: JSON.stringify([clause]) }).expect(400);
+});
+
+it('rejects NUL search text and cursors replayed under another query', async () => {
+  const f = await fixture();
+  await f.makeItem('Other', 'a0b');
+  const text = await f.column('text');
+  await f.list({ q: 'a\0b' }).expect(400);
+  await f
+    .list({
+      filter: JSON.stringify([
+        { columnId: text.id, op: 'contains', value: '\0' },
+      ]),
+    })
+    .expect(400);
+  const { nextCursor } = (await f.list({ limit: 1 }).expect(200)).body;
+  expect(nextCursor).toBeTruthy();
+  await f.list({ cursor: nextCursor, q: 'Task' }).expect(400);
+  await f.list({ cursor: nextCursor }, await cookie(adminEmail)).expect(400);
 });

@@ -11,6 +11,11 @@ const value = z.union([
   columnValueSchemas.date,
   columnValueSchemas.number,
 ]);
+// Postgres text cannot hold NUL bytes; reject them as input errors, not 500s.
+const searchText = z
+  .string()
+  .max(200)
+  .refine((value) => !value.includes('\0'), 'NUL characters are not allowed');
 export const setColumnValueSchema = z.strictObject({ value: value.nullable() });
 export const storedColumnValueSchema = z.object({
   itemId: domainIdSchema,
@@ -27,7 +32,7 @@ export const itemFiltersSchema = z
   .array(
     z.discriminatedUnion('op', [
       clause.extend({ op: z.enum(['is_empty', 'is_not_empty']) }),
-      clause.extend({ op: z.literal('contains'), value: z.string() }),
+      clause.extend({ op: z.literal('contains'), value: searchText }),
       clause.extend({
         op: z.literal('any_of'),
         value: z.array(z.string().min(1)).min(1),
@@ -43,7 +48,7 @@ export const itemFiltersSchema = z
 export type ItemFilter = z.infer<typeof itemFiltersSchema>[number];
 export const itemQueryFields = archivedListQuerySchema.extend({
   groupId: domainIdSchema.optional(),
-  q: z.string().optional(),
+  q: searchText.optional(),
   filter: z
     .string()
     .transform((s, ctx) => {
