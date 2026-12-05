@@ -1,0 +1,59 @@
+import { z } from 'zod';
+import { authUserIdSchema, domainIdSchema } from './access.js';
+import { columnValueSchemas } from './columns.js';
+import { archivedListQuerySchema, itemSchema } from './structure.js';
+
+const value = z.union([
+  columnValueSchemas.long_text,
+  columnValueSchemas.status,
+  columnValueSchemas.people,
+  columnValueSchemas.dropdown,
+  columnValueSchemas.date,
+  columnValueSchemas.number,
+]);
+export const setColumnValueSchema = z.strictObject({ value: value.nullable() });
+export const storedColumnValueSchema = z.object({
+  itemId: domainIdSchema,
+  columnId: domainIdSchema,
+  value,
+  updatedById: authUserIdSchema.nullable(),
+  updatedAt: z.iso.datetime(),
+});
+export const itemWithValuesSchema = itemSchema.extend({
+  values: z.record(domainIdSchema, value),
+});
+const clause = z.strictObject({ columnId: domainIdSchema });
+export const itemFiltersSchema = z
+  .array(
+    z.discriminatedUnion('op', [
+      clause.extend({ op: z.enum(['is_empty', 'is_not_empty']) }),
+      clause.extend({ op: z.literal('contains'), value: z.string() }),
+      clause.extend({
+        op: z.literal('any_of'),
+        value: z.array(z.string().min(1)).min(1),
+      }),
+      clause.extend({
+        op: z.enum(['on', 'before', 'after']),
+        value: z.iso.date(),
+      }),
+      clause.extend({ op: z.enum(['eq', 'lt', 'gt']), value: z.number() }),
+    ]),
+  )
+  .max(10);
+export type ItemFilter = z.infer<typeof itemFiltersSchema>[number];
+export const itemQueryFields = archivedListQuerySchema.extend({
+  groupId: domainIdSchema.optional(),
+  q: z.string().optional(),
+  filter: z
+    .string()
+    .transform((s, ctx) => {
+      try {
+        return JSON.parse(s) as unknown;
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'Invalid filter JSON' });
+        return z.NEVER;
+      }
+    })
+    .pipe(itemFiltersSchema)
+    .optional(),
+});

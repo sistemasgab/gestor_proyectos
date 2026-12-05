@@ -33,6 +33,9 @@ const schemas = {
   CreateColumn: contracts.createColumnSchema,
   UpdateColumn: contracts.updateColumnSchema,
   ColumnPage: contracts.paginatedResponseSchema(contracts.columnSchema),
+  SetColumnValue: contracts.setColumnValueSchema,
+  ColumnValue: contracts.storedColumnValueSchema,
+  ItemPage: contracts.itemPageSchema,
   Item: contracts.itemSchema,
   CreateItem: contracts.createItemSchema,
   UpdateItem: contracts.updateItemSchema,
@@ -76,6 +79,18 @@ function operation(
       404: response('ApiError', 'Resource not found'),
       409: response('ApiError', 'Conflicting change'),
     },
+  };
+}
+function setValueOperation() {
+  const op = operation(
+    'Set or clear an item column value',
+    200,
+    'ColumnValue',
+    'SetColumnValue',
+  );
+  return {
+    ...op,
+    responses: { ...op.responses, 204: { description: 'Value cleared' } },
   };
 }
 const pathId = (name: string) => ({
@@ -251,7 +266,42 @@ export const openapi = {
     },
     '/v1/boards/{boardId}/items': {
       parameters: [pathId('boardId')],
+      get: {
+        ...operation(
+          'List items with active column values in position order',
+          200,
+          'ItemPage',
+        ),
+        parameters: [
+          ...archivedPaging(),
+          {
+            name: 'groupId',
+            in: 'query',
+            schema: z.toJSONSchema(contracts.domainIdSchema),
+          },
+          {
+            name: 'q',
+            in: 'query',
+            description: 'Case-insensitive literal substring of the item name',
+            schema: { type: 'string' },
+          },
+          {
+            name: 'filter',
+            in: 'query',
+            description: 'JSON array of column filters; all must match',
+            content: {
+              'application/json': {
+                schema: z.toJSONSchema(contracts.itemFiltersSchema),
+              },
+            },
+          },
+        ],
+      },
       post: operation('Create item', 201, 'Item', 'CreateItem'),
+    },
+    '/v1/items/{itemId}/columns/{columnId}': {
+      parameters: [pathId('itemId'), pathId('columnId')],
+      patch: setValueOperation(),
     },
     '/v1/items/{itemId}': {
       parameters: [pathId('itemId')],

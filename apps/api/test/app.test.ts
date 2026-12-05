@@ -134,6 +134,7 @@ describe('HTTP contracts', () => {
       '/v1/columns/{columnId}',
       '/v1/groups/{groupId}',
       '/v1/items/{itemId}',
+      '/v1/items/{itemId}/columns/{columnId}',
       '/v1/me',
       '/v1/workspaces',
       '/v1/workspaces/{workspaceId}',
