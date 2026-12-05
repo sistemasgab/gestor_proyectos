@@ -59,3 +59,9 @@ export const boardListQuerySchema = paginationQuerySchema.extend({
   workspaceId: domainIdSchema,
 });
 export * from './structure.js';
+export * from './items.js';
+import { itemQueryFields, itemWithValuesSchema } from './items.js';
+export const itemListQuerySchema = paginationQuerySchema.extend(
+  itemQueryFields.shape,
+);
+export const itemPageSchema = paginatedResponseSchema(itemWithValuesSchema);

@@ -23,6 +23,10 @@ export type ColumnType = z.infer<typeof columnTypeSchema>;
 
 const id = z.string().min(1);
 const emptySettings = z.strictObject({});
+// Postgres text and jsonb cannot hold NUL; reject it as an input error.
+export const noNul = (value: string) => !value.includes('\0');
+const text = (max: number) =>
+  z.string().max(max).refine(noNul, 'NUL characters are not allowed');
 const unique = (ids: string[]) => new Set(ids).size === ids.length;
 const uniqueEntries = (entries: { id: string }[]) =>
   unique(entries.map((entry) => entry.id));
@@ -52,8 +56,8 @@ export const columnSettingsSchemas = {
 } satisfies Record<ColumnType, z.ZodType>;
 
 export const columnValueSchemas = {
-  text: z.string().max(2000),
-  long_text: z.string().max(20000),
+  text: text(2000),
+  long_text: text(20000),
   status: z.strictObject({ labelId: id }),
   people: z.strictObject({
     userIds: z.array(id).max(50).refine(unique, 'Duplicate user ID'),
