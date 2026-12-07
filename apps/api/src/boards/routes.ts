@@ -154,8 +154,27 @@ boards.get('/:boardId/members', async (req, res) => {
 });
 // Active users with board.view through membership, as boardAccess grants it:
 // workspace members who are board members, or any workspace member when the
-// board is workspace-visible. Global admins see every board but are listed only
-// through their own memberships; they are not people "on" the board.
+// board is workspace-visible; on archived content, only board owners. Global
+// admins see every board but are listed only through their own memberships;
+// they are not people "on" the board.
+function boardPeople(
+  board: { id: string; workspaceId: string; visibility: string },
+  archived: boolean,
+) {
+  return {
+    OR: [{ banned: false }, { banned: null }],
+    workspaceMemberships: { some: { workspaceId: board.workspaceId } },
+    ...(archived
+      ? {
+          boardMemberships: {
+            some: { boardId: board.id, role: 'owner' as const },
+          },
+        }
+      : board.visibility === 'workspace'
+        ? {}
+        : { boardMemberships: { some: { boardId: board.id } } }),
+  };
+}
 boards.get('/:boardId/people', async (req, res) => {
   const boardId = domainIdSchema.parse(req.params.boardId);
   const scope = 'board-people:' + boardId;
@@ -164,10 +183,17 @@ boards.get('/:boardId/people', async (req, res) => {
   const { after, limit } = pageQuery(req.query, scope, authUserIdSchema);
   const rows = await getPrismaClient().$transaction(
     async (db) => {
-      const { board } = await boardAccess(db, res.locals.user, boardId);
+      const { board, archived } = await boardAccess(
+        db,
+        res.locals.user,
+        boardId,
+      );
+      const eligible = boardPeople(board, archived);
+      // The boundary must be on the roster, so a forged cursor reveals nothing
+      // about accounts the caller cannot list.
       const boundary = after
-        ? await db.user.findUnique({
-            where: { id: after },
+        ? await db.user.findFirst({
+            where: { ...eligible, id: after },
             select: { name: true },
           })
         : undefined;
@@ -175,11 +201,7 @@ boards.get('/:boardId/people', async (req, res) => {
         throw new AppError('VALIDATION_ERROR', 400, 'Invalid cursor');
       return db.user.findMany({
         where: {
-          OR: [{ banned: false }, { banned: null }],
-          workspaceMemberships: { some: { workspaceId: board.workspaceId } },
-          ...(board.visibility === 'workspace'
-            ? {}
-            : { boardMemberships: { some: { boardId } } }),
+          ...eligible,
           ...(boundary && {
             AND: [
               {

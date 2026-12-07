@@ -139,6 +139,10 @@ export function Form<K extends Key>({
               {...props}
               {...register(key)}
               required
+              // Read-only rather than disabled keeps focus and the value
+              // announced while a submit is in flight, and prevents typing
+              // that a reset on success would discard.
+              readOnly={isSubmitting}
               id={id + key}
               aria-invalid={!!errors[key]}
               aria-describedby={msg ? id + key + '-help' : undefined}

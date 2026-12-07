@@ -51,11 +51,12 @@ const editor = [
   'comment.write',
   'file.write',
 ];
-const detail = (capabilities = editor) => ({
+const detail = (capabilities = editor, archivedAt: string | null = null) => ({
   ...board(ids.board, 'Departamento de sistemas'),
   description: 'Solicitudes internas',
   role: capabilities.length > 1 ? 'editor' : 'viewer',
   capabilities,
+  archivedAt,
 });
 const positioned = (id: string, position: string) => ({
   id,
@@ -111,6 +112,7 @@ const people = [{ id: owner, name: 'Bruno Díaz' }];
 type PageOf<T> = (groupId: string, cursor: string | null) => T;
 function boardHandlers({
   capabilities = editor,
+  archivedAt = null as string | null,
   groups = [group(ids.todo, 'Pendientes')],
   items = (() => []) as PageOf<ReturnType<typeof item>[]>,
   next = (() => null) as PageOf<string | null>,
@@ -119,7 +121,7 @@ function boardHandlers({
   server.use(
     session(),
     http.get('*/v1/boards/:boardId', () =>
-      HttpResponse.json(detail(capabilities)),
+      HttpResponse.json(detail(capabilities, archivedAt)),
     ),
     http.get('*/v1/boards/:boardId/groups', () => page(groups)),
     http.get('*/v1/boards/:boardId/columns', () => page(columns)),
@@ -351,4 +353,98 @@ it('explains a missing board', async () => {
   expect(
     screen.getByRole('link', { name: 'Volver al inicio' }).getAttribute('href'),
   ).toBe('/');
+});
+
+it('keeps a read-only view of an archived board for its owner', async () => {
+  boardHandlers({
+    capabilities: [...editor, 'board.archive', 'board.members.manage'],
+    archivedAt: at,
+  });
+  open('/boards/' + ids.board);
+  await within(await region('Pendientes')).findByText(
+    'Este grupo no tiene tareas.',
+  );
+  screen.getByText('Este tablero está archivado; solo puede consultarlo.');
+  expect(screen.queryByLabelText('Nueva tarea')).toBeNull();
+  expect(screen.queryByLabelText('Nuevo grupo')).toBeNull();
+});
+
+it.each(['groups', 'columns', 'people'])(
+  'explains a board that becomes unavailable while loading its %s',
+  async (part) => {
+    boardHandlers();
+    server.use(
+      http.get('*/v1/boards/:boardId/' + part, () =>
+        HttpResponse.json({ code: 'NOT_FOUND' }, { status: 404 }),
+      ),
+    );
+    open('/boards/' + ids.board);
+    await screen.findByText('No encontramos este tablero o no tiene acceso.');
+    screen.getByRole('heading', { name: 'Tablero no disponible' });
+  },
+);
+
+it('keeps the generic error for other failures of board data', async () => {
+  boardHandlers();
+  server.use(
+    http.get('*/v1/boards/:boardId/columns', () =>
+      HttpResponse.json({ code: 'INTERNAL_ERROR' }, { status: 500 }),
+    ),
+  );
+  open('/boards/' + ids.board);
+  await screen.findByRole('heading', { name: 'No se pudo cargar la página' });
+  expect(screen.queryByText('Tablero no disponible')).toBeNull();
+});
+
+it('keeps loaded tasks when loading more fails, and retries', async () => {
+  let fail = true;
+  boardHandlers();
+  server.use(
+    http.get('*/v1/boards/:boardId/items', ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get('cursor');
+      if (cursor && fail)
+        return HttpResponse.json({ code: 'INTERNAL_ERROR' }, { status: 500 });
+      return page(
+        [item(cursor ? 2 : 1, cursor ? 'Segunda tarea' : 'Primera tarea')],
+        cursor ? null : 'page-2',
+      );
+    }),
+  );
+  open('/boards/' + ids.board);
+  const todo = await region('Pendientes');
+  await within(todo).findByText('Primera tarea');
+  fireEvent.click(within(todo).getByRole('button', { name: 'Cargar más' }));
+  await within(todo).findByRole('alert');
+  within(todo).getByText('Primera tarea');
+  fail = false;
+  fireEvent.click(within(todo).getByRole('button', { name: 'Cargar más' }));
+  await within(todo).findByText('Segunda tarea');
+  within(todo).getByText('Primera tarea');
+  expect(within(todo).queryByRole('alert')).toBeNull();
+});
+
+it('locks the task field while it is being added', async () => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  boardHandlers();
+  server.use(
+    http.post('*/v1/boards/:boardId/items', async ({ request }) => {
+      const body = (await request.json()) as { name: string };
+      await pending;
+      return HttpResponse.json(item(1, body.name), { status: 201 });
+    }),
+  );
+  open('/boards/' + ids.board);
+  const todo = await region('Pendientes');
+  const input = (await within(todo).findByLabelText(
+    'Nueva tarea',
+  )) as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'Instalar impresora' } });
+  fireEvent.click(within(todo).getByRole('button', { name: 'Agregar tarea' }));
+  await within(todo).findByRole('button', { name: 'Procesando…' });
+  expect(input.readOnly).toBe(true);
+  release();
+  await within(todo).findByRole('button', { name: 'Agregar tarea' });
+  expect(input.value).toBe('');
+  expect(input.readOnly).toBe(false);
 });

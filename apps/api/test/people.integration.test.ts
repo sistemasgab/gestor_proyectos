@@ -124,3 +124,78 @@ it('hides people on archived boards like other board reads', async () => {
   await people(board.id, await cookie('viewer@test.local')).expect(404);
   await people(board.id, await cookie('member@test.local')).expect(200);
 });
+
+it('lists only the people who can still view an archived board', async () => {
+  const { member, viewer, board } = await fixture();
+  // Workspace visibility would otherwise list every workspace member.
+  await db.board.update({
+    where: { id: board.id },
+    data: { visibility: 'workspace' },
+  });
+  await db.boardMember.update({
+    where: { boardId_userId: { boardId: board.id, userId: viewer.id } },
+    data: { role: 'owner' },
+  });
+  const expected = {
+    items: [
+      { id: member.id, name: 'Owner' },
+      { id: viewer.id, name: 'Viewer' },
+    ],
+    nextCursor: null,
+  };
+  await db.board.update({
+    where: { id: board.id },
+    data: { archivedAt: new Date() },
+  });
+  const res = await people(board.id, await cookie('member@test.local'));
+  expect(res.body).toEqual(expected);
+  // Same for an archived workspace, read by a global admin.
+  await db.board.update({
+    where: { id: board.id },
+    data: { archivedAt: null },
+  });
+  await db.workspace.update({
+    where: { id: board.workspaceId },
+    data: { archivedAt: new Date() },
+  });
+  const asAdmin = await people(board.id, await cookie('admin@test.local'));
+  expect(asAdmin.body).toEqual(expected);
+});
+
+it('rejects a cursor naming someone outside the roster like a missing one', async () => {
+  const { outsider, peer, board } = await fixture();
+  const session = await cookie('member@test.local');
+  const scope = 'board-people:' + board.id;
+  const forge = (id: string) =>
+    Buffer.from(JSON.stringify([scope, id])).toString('base64url');
+  // The outsider exists; peer is a workspace member but not on this board.
+  const foreign = await people(
+    board.id,
+    session,
+    '?cursor=' + forge(outsider.id),
+  );
+  const notOnBoard = await people(
+    board.id,
+    session,
+    '?cursor=' + forge(peer.id),
+  );
+  const unknown = await people(
+    board.id,
+    session,
+    '?cursor=' + forge('a'.repeat(32)),
+  );
+  expect(foreign.status).toBe(400);
+  expect(notOnBoard.status).toBe(400);
+  expect(unknown.status).toBe(400);
+  expect(foreign.body).toEqual(unknown.body);
+  expect(notOnBoard.body).toEqual(unknown.body);
+  // A cursor the endpoint issued still pages.
+  const first = await people(board.id, session, '?limit=1').expect(200);
+  const next = await people(
+    board.id,
+    session,
+    '?limit=1&cursor=' + first.body.nextCursor,
+  ).expect(200);
+  expect(next.body.items).toHaveLength(1);
+  expect(next.body.items).not.toEqual(first.body.items);
+});

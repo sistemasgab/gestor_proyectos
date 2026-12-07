@@ -133,20 +133,23 @@ function useBoard(boardId: string) {
   return { path, detail, groups, columns, people };
 }
 
+// The API answers 400/403/404 alike for boards the user cannot see, including
+// when access is lost between the detail and its dependent reads.
+const unavailable = (error: unknown) =>
+  error instanceof Failure &&
+  (error.status === 400 || error.status === 403 || error.status === 404);
+
 export function Board({ boardId }: { boardId: string }) {
   const { path, detail, groups, columns, people } = useBoard(boardId);
-  if (detail.isError) {
-    const status = detail.error instanceof Failure && detail.error.status;
-    if (status === 400 || status === 403 || status === 404)
-      return (
-        <>
-          <h1>Tablero no disponible</h1>
-          <p>No encontramos este tablero o no tiene acceso.</p>
-          <Link to="/">Volver al inicio</Link>
-        </>
-      );
-  }
   const failed = [detail, groups, columns, people].find((q) => q.isError);
+  if (failed && unavailable(failed.error))
+    return (
+      <>
+        <h1>Tablero no disponible</h1>
+        <p>No encontramos este tablero o no tiene acceso.</p>
+        <Link to="/">Volver al inicio</Link>
+      </>
+    );
   if (failed)
     return (
       <>
@@ -157,11 +160,15 @@ export function Board({ boardId }: { boardId: string }) {
     );
   if (!detail.data || !groups.data || !columns.data || !people.data)
     return <Loading />;
-  const can = new Set(detail.data.capabilities);
+  // Archived boards are read-only even for owners. The detail does not expose
+  // the workspace's archive state; the API still refuses those writes.
+  const archived = Boolean(detail.data.archivedAt);
+  const can = new Set(archived ? [] : detail.data.capabilities);
   return (
     <div className="board">
       <h1>{detail.data.name}</h1>
       {detail.data.description && <p>{detail.data.description}</p>}
+      {archived && <p>Este tablero está archivado; solo puede consultarlo.</p>}
       {groups.data.length === 0 ? (
         <p>Este tablero aún no tiene grupos.</p>
       ) : (
@@ -250,18 +257,18 @@ function GroupSection({
       <h2 id={heading}>{group.name}</h2>
       {items.isPending ? (
         <Loading />
-      ) : items.isError ? (
-        <LoadError error={items.error} what="las tareas" />
-      ) : rows.length === 0 ? (
-        <p>Este grupo no tiene tareas.</p>
-      ) : (
+      ) : rows.length > 0 ? (
         <ItemTable
           labelledBy={heading}
           items={rows}
           columns={columns}
           people={people}
         />
+      ) : items.isError ? null : (
+        <p>Este grupo no tiene tareas.</p>
       )}
+      {/* A failed "Cargar más" keeps the loaded rows; the button retries. */}
+      {items.isError && <LoadError error={items.error} what="las tareas" />}
       {items.hasNextPage && (
         <button
           className="secondary"
