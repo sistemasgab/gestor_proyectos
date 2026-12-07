@@ -39,7 +39,8 @@ function setup(
   sender: EmailSender = fake,
   max = 30,
   production = false,
-  notificationEmails = true,
+  // null omits the option so tests can exercise createApp's default.
+  notificationEmails: boolean | null = true,
 ) {
   const auth = createAuth(
     {
@@ -56,7 +57,7 @@ function setup(
     logger,
     auth,
     emailSender: sender,
-    notificationEmails,
+    ...(notificationEmails === null ? {} : { notificationEmails }),
     resolveSession: sessionResolver(auth),
   });
   return { auth, http: request(app) };
