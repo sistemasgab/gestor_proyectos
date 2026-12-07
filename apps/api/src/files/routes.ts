@@ -31,6 +31,11 @@ import type { FileStorage } from './storage.js';
 
 export type DiscardObjects = (keys: string[]) => Promise<void>;
 
+// Each item and each comment holds at most this many files, pending or ready.
+export const MAX_FILES_PER_PARENT = 20;
+// A comment deletion may discard dozens of objects: bound concurrent removals.
+const REMOVAL_CONCURRENCY = 5;
+
 // Rows go first, inside the transaction; objects are removed after commit. A failed
 // removal leaves an orphaned object (PLAN pending decision #8), logged by key only.
 export function discardObjects(
@@ -38,17 +43,51 @@ export function discardObjects(
   logger: Logger,
 ): DiscardObjects {
   return async (keys) => {
-    await Promise.all(
-      keys.map(async (key) => {
-        try {
-          if (!storage) throw new Error('File storage is not configured');
-          await storage.remove(key);
-        } catch (err) {
-          logger.warn({ err, key }, 'File object removal failed');
-        }
-      }),
-    );
+    for (let start = 0; start < keys.length; start += REMOVAL_CONCURRENCY)
+      await Promise.all(
+        keys.slice(start, start + REMOVAL_CONCURRENCY).map(async (key) => {
+          try {
+            if (!storage) throw new Error('File storage is not configured');
+            await storage.remove(key);
+          } catch (err) {
+            logger.warn({ err, key }, 'File object removal failed');
+          }
+        }),
+      );
   };
+}
+
+// A failed confirmation transaction may still have committed (e.g. a lost COMMIT
+// acknowledgement). Remove the copy only when the row provably does not reference it;
+// if the row cannot be re-read, keep the object rather than risk a dangling ready row.
+async function discardUnlessCommitted(
+  id: string,
+  key: string,
+  discard: DiscardObjects,
+  logger: Logger,
+) {
+  let row;
+  try {
+    row = await getPrismaClient().file.findUnique({
+      where: { id },
+      select: { key: true },
+    });
+  } catch (err) {
+    logger.warn(
+      { err, fileId: id, key },
+      'File confirmation outcome unknown; keeping copied object',
+    );
+    return;
+  }
+  if (row?.key !== key) await discard([key]);
+}
+
+async function assertBelowFileLimit(
+  db: AccessDb,
+  parent: { itemId: string } | { commentId: string },
+) {
+  if ((await db.file.count({ where: parent })) >= MAX_FILES_PER_PARENT)
+    throw conflict('File limit reached');
 }
 
 function requireStorage(storage: FileStorage | undefined) {
@@ -189,6 +228,7 @@ export function fileRoutes(
       assertWritable(item.archivedAt);
       const { columnId, ...data } = createFileSchema.parse(req.body);
       if (columnId) await filesColumn(db, item.boardId, columnId);
+      await assertBelowFileLimit(db, { itemId: item.id });
       // Keys carry only ids: file names are content and never reach storage paths.
       return db.file.create({
         data: {
@@ -232,6 +272,7 @@ export function fileRoutes(
       if (comment.authorId !== actor.id) throw forbidden();
       assertWritable(comment.item.archivedAt);
       const data = createCommentFileSchema.parse(req.body);
+      await assertBelowFileLimit(db, { commentId });
       return db.file.create({
         data: {
           ...data,
@@ -304,7 +345,7 @@ export function fileRoutes(
         return db.file.findUniqueOrThrow({ where: { id } });
       });
     } catch (err) {
-      await discard([key]);
+      await discardUnlessCommitted(id, key, discard, req.log);
       throw err;
     }
     await discard([file.key]);

@@ -1,10 +1,12 @@
 import { MAX_FILE_SIZE_BYTES } from '@gab/shared';
 import { expect, it, vi } from 'vitest';
+import { MAX_FILES_PER_PARENT } from '../src/files/routes.js';
 import {
   cookie,
   ctx,
   db,
   fake,
+  logs,
   ownedBoardFixture,
   resetApp,
   seed,
@@ -153,6 +155,7 @@ it('keeps confirmed bytes when a concurrent confirmation copies a re-uploaded ob
     await gate;
     return head(key);
   });
+  const copy = vi.spyOn(storage, 'copy');
   try {
     const late = f.confirm(file.id).then((res) => res);
     await atHead;
@@ -164,6 +167,10 @@ it('keeps confirmed bytes when a concurrent confirmation copies a re-uploaded ob
     storage.put(staging, pdf.size, pdf.mimeType);
     release();
     expect((await late).status).toBe(409);
+    // B's copy really ran against the re-uploaded object: the 409 comes from the
+    // conditional pending -> ready update, not from a refused copy.
+    expect(copy).toHaveBeenCalledTimes(2);
+    expect(await copy.mock.results[1]?.value).toBe(true);
     // The ready row still points at the bytes A confirmed, and B's copy is gone.
     expect(
       await db.file.findUniqueOrThrow({ where: { id: file.id } }),
@@ -175,7 +182,82 @@ it('keeps confirmed bytes when a concurrent confirmation copies a re-uploaded ob
     expect(finals.sort()).toEqual([key, staging].sort());
   } finally {
     spy.mockRestore();
+    copy.mockRestore();
   }
+});
+
+// A transaction may commit even though the client sees an error (e.g. a lost COMMIT
+// acknowledgement): the copy must survive whenever the row may reference it.
+type Transaction = (operation: unknown, options?: object) => Promise<unknown>;
+function failSerializable(after: boolean) {
+  const transaction = db.$transaction.bind(db) as unknown as Transaction;
+  const spy = vi.spyOn(db, '$transaction');
+  spy.mockImplementation((async (operation, options) => {
+    const serializable =
+      (options as { isolationLevel?: string } | undefined)?.isolationLevel ===
+      'Serializable';
+    if (!serializable) return transaction(operation, options);
+    if (after) await transaction(operation, options);
+    throw new Error('Connection lost');
+  }) as Transaction as never);
+  return spy;
+}
+
+it('keeps the confirmed object when an error surfaces after commit', async () => {
+  const f = await fixture();
+  const { file } = (await f.create(pdf).expect(201)).body;
+  storage.put(storage.keyOf(file.id), pdf.size, pdf.mimeType);
+  const spy = failSerializable(true);
+  try {
+    await f.confirm(file.id).expect(500);
+  } finally {
+    spy.mockRestore();
+  }
+  const row = await db.file.findUniqueOrThrow({ where: { id: file.id } });
+  expect(row.status).toBe('ready');
+  expect(await storage.head(row.key)).toMatchObject({ size: pdf.size });
+});
+
+it('discards an uncommitted copy unless the row cannot be re-read', async () => {
+  const f = await fixture();
+  const { file } = (await f.create(pdf).expect(201)).body;
+  const staging = storage.keyOf(file.id);
+  storage.put(staging, pdf.size, pdf.mimeType);
+  const copies = () =>
+    [...storage.objects.keys()].filter(
+      (k) => k.includes(file.id) && k !== staging,
+    );
+  const spy = failSerializable(false);
+  try {
+    // The row still points at staging, so the copy is not referenced: remove it.
+    await f.confirm(file.id).expect(500);
+    expect(copies()).toEqual([]);
+    // Without a re-read the copy may be referenced: keep it and warn.
+    const findUnique = db.file.findUnique.bind(db.file);
+    const read = vi
+      .spyOn(db.file, 'findUnique')
+      .mockImplementation(((args: { select?: object }) =>
+        args.select
+          ? Promise.reject(new Error('Database unavailable'))
+          : findUnique(args as never)) as never);
+    try {
+      await f.confirm(file.id).expect(500);
+    } finally {
+      read.mockRestore();
+    }
+  } finally {
+    spy.mockRestore();
+  }
+  const kept = copies();
+  expect(kept).toHaveLength(1);
+  expect(
+    await db.file.findUniqueOrThrow({ where: { id: file.id } }),
+  ).toMatchObject({ status: 'pending', key: staging });
+  expect(logs).toContain(
+    'File confirmation outcome unknown; keeping copied object',
+  );
+  expect(logs).toContain(kept[0]);
+  expect(logs).not.toContain(f.member.email);
 });
 
 it('pages ready files oldest first', async () => {
@@ -346,6 +428,55 @@ it('attaches files to comments and deletes them with the comment', async () => {
   expect(await db.file.count()).toBe(0);
   expect(await storage.head(key)).toBeNull();
   await f.list(f.owner, path).expect(404);
+});
+
+it('caps files per item and per comment, pending or ready', async () => {
+  const f = await fixture();
+  const comment = (
+    await ctx.http
+      .post('/v1/items/' + f.item.id + '/comments')
+      .set('Cookie', f.owner)
+      .send({ body: 'Attachments' })
+      .expect(201)
+  ).body;
+  const rows = (parent: object, status: 'pending' | 'ready') =>
+    Array.from({ length: MAX_FILES_PER_PARENT / 2 }, () => {
+      const id = crypto.randomUUID();
+      return {
+        ...pdf,
+        ...parent,
+        id,
+        status,
+        uploaderId: f.member.id,
+        bucket: 'test-bucket',
+        key: 'seed/' + id,
+      };
+    });
+  const onItem = { itemId: f.item.id, boardId: f.board.id };
+  const onComment = { commentId: comment.id };
+  await db.file.createMany({
+    data: [
+      ...rows(onItem, 'pending').slice(1),
+      ...rows(onItem, 'ready'),
+      ...rows(onComment, 'pending').slice(1),
+      ...rows(onComment, 'ready'),
+    ],
+  });
+  const path = '/v1/comments/' + comment.id;
+  // The 20th file still fits on each parent; the 21st is refused.
+  await f.create(pdf).expect(201);
+  await f.create(pdf, f.owner, path).expect(201);
+  for (const res of [
+    await f.create(pdf).expect(409),
+    await f.create(pdf, f.owner, path).expect(409),
+  ])
+    expect(res.body).toMatchObject({
+      code: 'CONFLICT',
+      message: 'File limit reached',
+    });
+  const count = (where: object) => db.file.count({ where });
+  expect(await count({ itemId: f.item.id })).toBe(MAX_FILES_PER_PARENT);
+  expect(await count({ commentId: comment.id })).toBe(MAX_FILES_PER_PARENT);
 });
 
 it('reports unavailable storage before writing anything', async () => {
