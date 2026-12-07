@@ -81,6 +81,8 @@ export class S3FileStorage implements FileStorage {
       // Default checksums add query parameters a browser PUT cannot satisfy.
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
+      // Bound storage calls so a hung endpoint cannot hold a request open.
+      requestHandler: { connectionTimeout: 2000, requestTimeout: 10000 },
     });
   }
   async presignUpload({

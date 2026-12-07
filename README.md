@@ -35,7 +35,7 @@ S3_ACCESS_KEY_ID=gab-local
 S3_SECRET_ACCESS_KEY=gab-local-secret
 ```
 
-Use `127.0.0.1`, not `localhost`: on WSL `localhost` may reach a different server on the Windows host. Never point local or CI email at Resend. There is no S3/R2 emulator yet; it is chosen in Phase 1 with file uploads.
+Use `127.0.0.1`, not `localhost`: on WSL `localhost` may reach a different server on the Windows host. Never point local or CI email at Resend. Local and CI file storage use the SeaweedFS emulator above, never real R2.
 
 ## Commands
 
