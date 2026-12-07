@@ -167,7 +167,9 @@ describe.skipIf(!storage)('S3 emulator', () => {
     expect(overwrite.status).toBe(200);
     expect(await (await fetch(link.url)).text()).toBe(body);
     const { key } = await db.file.findUniqueOrThrow({ where: { id: file.id } });
-    expect(key).toBe('items/' + item.id + '/' + file.id);
+    expect(key).toMatch(
+      new RegExp('^items/' + item.id + '/' + file.id + '/[0-9a-f-]{36}$'),
+    );
     await ctx.http
       .delete('/v1/files/' + file.id)
       .set('Cookie', owner)

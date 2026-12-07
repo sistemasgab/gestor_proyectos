@@ -94,16 +94,18 @@ async function fileContext(
 }
 
 // Uploads land on a staging key that only the presigned PUT can reach; confirmation
-// copies them to the final key, so a still-valid upload URL never touches confirmed bytes.
+// copies them to a final key, so a still-valid upload URL never touches confirmed bytes.
+// Each confirmation attempt copies to its own final key: a concurrent attempt that
+// loses the race never overwrites the bytes another attempt already confirmed.
 const stagingKey = (id: string) => `uploads/${id}`;
 const finalKey = (file: {
   id: string;
   itemId: string | null;
   commentId: string | null;
 }) =>
-  file.itemId
+  (file.itemId
     ? `items/${file.itemId}/${file.id}`
-    : `comments/${file.commentId}/${file.id}`;
+    : `comments/${file.commentId}/${file.id}`) + `/${randomUUID()}`;
 
 async function filesColumn(db: AccessDb, boardId: string, id: string) {
   const column = await db.column.findUnique({
@@ -285,18 +287,26 @@ export function fileRoutes(
       !(await store.copy({ from: file.key, to: key, ifMatch: stored.etag }))
     )
       throw conflict('Upload changed during confirmation');
-    const row = await mutate(async (db) => {
-      const { item } = await pending(db);
-      const ready = await db.file.update({
-        where: { id },
-        data: { status: 'ready', key },
+    let row;
+    try {
+      row = await mutate(async (db) => {
+        const { item } = await pending(db);
+        // Only one attempt moves the row out of pending; the rest discard their copy.
+        const { count } = await db.file.updateMany({
+          where: { id, status: 'pending' },
+          data: { status: 'ready', key },
+        });
+        if (count === 0) throw conflict('File is already confirmed');
+        await logActivity(db, item.id, actor.id, {
+          action: 'file.added',
+          metadata: { fileId: id },
+        });
+        return db.file.findUniqueOrThrow({ where: { id } });
       });
-      await logActivity(db, item.id, actor.id, {
-        action: 'file.added',
-        metadata: { fileId: id },
-      });
-      return ready;
-    });
+    } catch (err) {
+      await discard([key]);
+      throw err;
+    }
     await discard([file.key]);
     send(res, fileSchema, row);
   });

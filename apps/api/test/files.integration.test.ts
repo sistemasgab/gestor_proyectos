@@ -1,5 +1,5 @@
 import { MAX_FILE_SIZE_BYTES } from '@gab/shared';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   cookie,
   ctx,
@@ -108,11 +108,11 @@ it('uploads through a presigned URL, confirms, lists and downloads', async () =>
   await f.confirm(id).expect(409);
   // Confirmation copies the upload to its final key, out of reach of the
   // still-valid upload URL, and drops the staging object.
-  const final = 'items/' + f.item.id + '/' + id;
+  const { key: final } = await db.file.findUniqueOrThrow({ where: { id } });
+  expect(final).toMatch(
+    new RegExp('^items/' + f.item.id + '/' + id + '/[0-9a-f-]{36}$'),
+  );
   expect(row.key).not.toBe(final);
-  expect(await db.file.findUniqueOrThrow({ where: { id } })).toMatchObject({
-    key: final,
-  });
   expect(await storage.head(row.key)).toBeNull();
   const confirmed = await storage.head(final);
   expect(confirmed).toMatchObject({ size: 42, contentType: 'application/pdf' });
@@ -134,6 +134,48 @@ it('uploads through a presigned URL, confirms, lists and downloads', async () =>
     metadata: { fileId: id },
   });
   expect(JSON.stringify(activity)).not.toContain('Reporte');
+});
+
+it('keeps confirmed bytes when a concurrent confirmation copies a re-uploaded object', async () => {
+  const f = await fixture();
+  const { file } = (await f.create(pdf).expect(201)).body;
+  const staging = storage.keyOf(file.id);
+  storage.put(staging, pdf.size, pdf.mimeType);
+  // Confirmation B is held at its storage HEAD, after its pending check, while
+  // confirmation A runs to completion and the uploader re-PUTs the staging key.
+  const head = storage.head.bind(storage);
+  let reached!: () => void;
+  let release!: () => void;
+  const atHead = new Promise<void>((resolve) => (reached = resolve));
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const spy = vi.spyOn(storage, 'head').mockImplementationOnce(async (key) => {
+    reached();
+    await gate;
+    return head(key);
+  });
+  try {
+    const late = f.confirm(file.id).then((res) => res);
+    await atHead;
+    await f.confirm(file.id).expect(200);
+    const { key } = await db.file.findUniqueOrThrow({
+      where: { id: file.id },
+    });
+    const confirmed = await storage.head(key);
+    storage.put(staging, pdf.size, pdf.mimeType);
+    release();
+    expect((await late).status).toBe(409);
+    // The ready row still points at the bytes A confirmed, and B's copy is gone.
+    expect(
+      await db.file.findUniqueOrThrow({ where: { id: file.id } }),
+    ).toMatchObject({ status: 'ready', key });
+    expect(await storage.head(key)).toEqual(confirmed);
+    const finals = [...storage.objects.keys()].filter((k) =>
+      k.includes(file.id),
+    );
+    expect(finals.sort()).toEqual([key, staging].sort());
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 it('pages ready files oldest first', async () => {
@@ -293,7 +335,9 @@ it('attaches files to comments and deletes them with the comment', async () => {
   storage.put(storage.keyOf(file.id), pdf.size, pdf.mimeType);
   await f.confirm(file.id, editor.session).expect(200);
   const { key } = await db.file.findUniqueOrThrow({ where: { id: file.id } });
-  expect(key).toBe('comments/' + comment.id + '/' + file.id);
+  expect(key).toMatch(
+    new RegExp('^comments/' + comment.id + '/' + file.id + '/[0-9a-f-]{36}$'),
+  );
   expect(await storage.head(key)).not.toBeNull();
   expect((await f.list(f.owner, path).expect(200)).body.items).toHaveLength(1);
   expect((await f.list().expect(200)).body.items).toEqual([]);
