@@ -1,0 +1,55 @@
+import { afterAll, afterEach, beforeAll, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+
+export let createApp: typeof import('../src/router').createApp;
+export const user = {
+  id: 'alice',
+  name: 'Alicia',
+  email: 'alice@example.org',
+  role: 'member',
+  emailVerified: false,
+};
+export const session = (role = 'member') =>
+  http.get('*/api/auth/get-session', () =>
+    HttpResponse.json({ session: { id: 'active' }, user: { ...user, role } }),
+  );
+export const server = setupServer();
+
+// Registers the shared MSW and DOM lifecycle for the calling test file.
+export function setupScreens() {
+  beforeAll(async () => {
+    server.listen();
+    ({ createApp } = await import('../src/router'));
+    window.scrollTo = vi.fn();
+    // jsdom does not implement the native dialog top layer.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+  });
+  afterEach(() => {
+    cleanup();
+    server.resetHandlers();
+    vi.restoreAllMocks();
+  });
+  afterAll(() => server.close());
+}
+export function open(path: string) {
+  const app = createApp(createMemoryHistory({ initialEntries: [path] }));
+  render(
+    <QueryClientProvider client={app.client}>
+      <RouterProvider router={app.router} />
+    </QueryClientProvider>,
+  );
+  return app;
+}
+export const fill = async (label: string, value: string) =>
+  fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+export const click = async (name: string) =>
+  fireEvent.click(await screen.findByRole('button', { name }));

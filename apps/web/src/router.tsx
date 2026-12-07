@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 import { auth, Failure, session, unwrap } from './api';
 import { Login, Forgot, Reset, Home, EmailFlow } from './account';
 import { Users } from './admin';
+import { Board } from './boards';
 import { reportError } from './telemetry';
 import { Form } from './forms';
 
@@ -100,6 +101,14 @@ const reset = createRoute({
   validateSearch: (v: Record<string, unknown>): { token?: string } =>
     typeof v.token === 'string' ? { token: v.token } : {},
 });
+const board = createRoute({
+  getParentRoute: () => secured,
+  path: 'boards/$boardId',
+  component: function BoardPage() {
+    const { boardId } = board.useParams();
+    return <Board key={boardId} boardId={boardId} />;
+  },
+});
 const tree = root.addChildren([
   login,
   reset,
@@ -110,6 +119,7 @@ const tree = root.addChildren([
   }),
   secured.addChildren([
     createRoute({ getParentRoute: () => secured, path: '/', component: Home }),
+    board,
     createRoute({
       getParentRoute: () => secured,
       path: 'verify-email',

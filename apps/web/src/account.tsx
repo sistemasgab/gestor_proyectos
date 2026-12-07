@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { auth, describe, Failure, session, unwrap } from './api';
 import { Form, UserMessage, useFreshAction } from './forms';
+import { Projects } from './boards';
 
 export function Login() {
   const client = useQueryClient();
@@ -108,10 +109,7 @@ export function Home() {
           <Link to="/verify-email">Verificar correo</Link>
         </aside>
       )}
-      <section>
-        <h2>Mis proyectos</h2>
-        <p>Aún no tiene proyectos asignados.</p>
-      </section>
+      <Projects />
     </>
   );
 }

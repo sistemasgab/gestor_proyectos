@@ -170,3 +170,53 @@ dialog::backdrop {
 .actions {
   margin-top: 0.75rem;
 }
+main:has(.board) {
+  max-width: 90rem;
+}
+.group {
+  border-inline-start: 4px solid var(--line);
+  padding-inline-start: 1rem;
+}
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: var(--surface);
+}
+.table-scroll table {
+  min-width: 100%;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+.table-scroll th,
+.table-scroll td {
+  padding: 0.5rem 0.75rem;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table-scroll tr:last-child td {
+  border-bottom: 0;
+}
+.table-scroll td:first-child {
+  white-space: normal;
+  min-width: 12rem;
+}
+.clip {
+  display: block;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  flex: none;
+}
