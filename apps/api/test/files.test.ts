@@ -140,11 +140,25 @@ describe('memory storage double', () => {
     });
     expect(new URL(upload.url).protocol).toBe('https:');
     storage.put('k', 3, 'text/plain');
-    expect(await storage.head('k')).toEqual({
-      size: 3,
-      contentType: 'text/plain',
-    });
+    const stored = await storage.head('k');
+    expect(stored).toMatchObject({ size: 3, contentType: 'text/plain' });
     await storage.remove('k');
     expect(await storage.head('k')).toBeNull();
+  });
+
+  it('copies only while the source still matches the checked ETag', async () => {
+    const storage = new MemoryFileStorage('bucket');
+    storage.put('a', 3, 'text/plain');
+    const { etag } = (await storage.head('a'))!;
+    storage.put('a', 3, 'text/plain');
+    expect(await storage.copy({ from: 'a', to: 'b', ifMatch: etag! })).toBe(
+      false,
+    );
+    expect(await storage.head('b')).toBeNull();
+    const current = (await storage.head('a'))!;
+    expect(
+      await storage.copy({ from: 'a', to: 'b', ifMatch: current.etag! }),
+    ).toBe(true);
+    expect(await storage.head('b')).toEqual(current);
   });
 });

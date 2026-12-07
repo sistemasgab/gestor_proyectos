@@ -76,13 +76,34 @@ async function fileContext(
 ) {
   const file = await db.file.findUnique({
     where: { id },
-    include: { item: true, comment: { include: { item: true } } },
+    include: {
+      item: true,
+      column: { select: { archivedAt: true } },
+      comment: { include: { item: true } },
+    },
   });
   const item = file?.item ?? file?.comment?.item;
   if (!file || !item) throw missing();
   const { capabilities } = await boardAccess(db, actor, item.boardId, action);
+  // Archived items and files columns keep their files readable but read-only.
+  if (action !== 'board.view') {
+    assertWritable(item.archivedAt);
+    assertWritable(file.column?.archivedAt ?? null);
+  }
   return { file, item, capabilities };
 }
+
+// Uploads land on a staging key that only the presigned PUT can reach; confirmation
+// copies them to the final key, so a still-valid upload URL never touches confirmed bytes.
+const stagingKey = (id: string) => `uploads/${id}`;
+const finalKey = (file: {
+  id: string;
+  itemId: string | null;
+  commentId: string | null;
+}) =>
+  file.itemId
+    ? `items/${file.itemId}/${file.id}`
+    : `comments/${file.commentId}/${file.id}`;
 
 async function filesColumn(db: AccessDb, boardId: string, id: string) {
   const column = await db.column.findUnique({
@@ -176,7 +197,7 @@ export function fileRoutes(
           columnId,
           uploaderId: actor.id,
           bucket,
-          key: `items/${item.id}/${id}`,
+          key: stagingKey(id),
         },
       });
     });
@@ -216,7 +237,7 @@ export function fileRoutes(
           commentId,
           uploaderId: actor.id,
           bucket,
-          key: `comments/${commentId}/${id}`,
+          key: stagingKey(id),
         },
       });
     });
@@ -244,7 +265,6 @@ export function fileRoutes(
     const pending = async (db: AccessDb) => {
       const context = await fileContext(db, actor, id, 'file.write');
       if (context.file.uploaderId !== actor.id) throw forbidden();
-      assertWritable(context.item.archivedAt);
       if (context.file.status !== 'pending')
         throw conflict('File is already confirmed');
       return context;
@@ -258,11 +278,18 @@ export function fileRoutes(
       contentType(stored.contentType) !== file.mimeType
     )
       throw conflict('Upload does not match the declared file');
+    // The copy only succeeds while the staged object is still the one checked above.
+    const key = finalKey(file);
+    if (
+      !stored.etag ||
+      !(await store.copy({ from: file.key, to: key, ifMatch: stored.etag }))
+    )
+      throw conflict('Upload changed during confirmation');
     const row = await mutate(async (db) => {
       const { item } = await pending(db);
       const ready = await db.file.update({
         where: { id },
-        data: { status: 'ready' },
+        data: { status: 'ready', key },
       });
       await logActivity(db, item.id, actor.id, {
         action: 'file.added',
@@ -270,6 +297,7 @@ export function fileRoutes(
       });
       return ready;
     });
+    await discard([file.key]);
     send(res, fileSchema, row);
   });
   files.get('/:fileId/download', async (req, res) => {
@@ -306,7 +334,6 @@ export function fileRoutes(
         !capabilities.includes('board.members.manage')
       )
         throw forbidden();
-      assertWritable(item.archivedAt);
       await db.file.delete({ where: { id } });
       if (file.status === 'ready')
         await logActivity(db, item.id, actor.id, {

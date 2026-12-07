@@ -106,10 +106,22 @@ it('uploads through a presigned URL, confirms, lists and downloads', async () =>
   const ready = (await f.confirm(id).expect(200)).body;
   expect(ready).toMatchObject({ id, status: 'ready' });
   await f.confirm(id).expect(409);
+  // Confirmation copies the upload to its final key, out of reach of the
+  // still-valid upload URL, and drops the staging object.
+  const final = 'items/' + f.item.id + '/' + id;
+  expect(row.key).not.toBe(final);
+  expect(await db.file.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    key: final,
+  });
+  expect(await storage.head(row.key)).toBeNull();
+  const confirmed = await storage.head(final);
+  expect(confirmed).toMatchObject({ size: 42, contentType: 'application/pdf' });
+  storage.put(row.key, 42, 'application/pdf');
+  expect(await storage.head(final)).toEqual(confirmed);
   const page = (await f.list().expect(200)).body;
   expect(page).toEqual({ items: [ready], nextCursor: null });
   const link = (await f.download(id).expect(200)).body;
-  expect(link.url).toContain(row.key);
+  expect(link.url).toContain(final);
   expect(Date.parse(link.expiresAt)).toBeGreaterThan(Date.now());
   const activity = (
     await ctx.http
@@ -177,11 +189,30 @@ it('enforces limits, roles and the files column', async () => {
   const attached = (await f.create({ ...pdf, columnId: files.id }).expect(201))
     .body.file;
   expect(attached.columnId).toBe(files.id);
+  storage.put(storage.keyOf(attached.id), pdf.size, pdf.mimeType);
+  const inColumn = (await f.create({ ...pdf, columnId: files.id }).expect(201))
+    .body.file;
   await db.column.update({
     where: { id: files.id },
     data: { archivedAt: new Date() },
   });
   await f.create({ ...pdf, columnId: files.id }).expect(409);
+  // An archived column keeps its files readable but blocks every write.
+  storage.put(storage.keyOf(inColumn.id), pdf.size, pdf.mimeType);
+  await f.confirm(inColumn.id).expect(409);
+  await f.remove(inColumn.id).expect(409);
+  await db.column.update({
+    where: { id: files.id },
+    data: { archivedAt: null },
+  });
+  await f.confirm(attached.id).expect(200);
+  await db.column.update({
+    where: { id: files.id },
+    data: { archivedAt: new Date() },
+  });
+  await f.download(attached.id).expect(200);
+  await f.remove(attached.id).expect(409);
+  expect(await db.file.count({ where: { columnId: files.id } })).toBe(2);
 });
 
 it('removes files as uploader or moderator and keeps archived items read-only', async () => {
@@ -189,7 +220,13 @@ it('removes files as uploader or moderator and keeps archived items read-only', 
   const editor = await f.join('editor@test.local', 'editor');
   const mine = await f.upload(pdf, editor.session);
   const theirs = await f.upload();
-  const key = storage.keyOf(mine.id);
+  const { key } = await db.file.findUniqueOrThrow({ where: { id: mine.id } });
+  // Removing a still-pending file drops its staged upload.
+  const staged = (await f.create(pdf, editor.session).expect(201)).body.file;
+  const stagedKey = storage.keyOf(staged.id);
+  storage.put(stagedKey, pdf.size, pdf.mimeType);
+  await f.remove(staged.id, editor.session).expect(204);
+  expect(await storage.head(stagedKey)).toBeNull();
   await f.remove(theirs.id, editor.session).expect(403);
   await f.remove(mine.id, editor.session).expect(204);
   expect(await storage.head(key)).toBeNull();
@@ -253,9 +290,11 @@ it('attaches files to comments and deletes them with the comment', async () => {
     .expect(400);
   const { file } = (await f.create(pdf, editor.session, path).expect(201)).body;
   expect(file).toMatchObject({ commentId: comment.id, itemId: null });
-  const key = storage.keyOf(file.id);
-  storage.put(key, pdf.size, pdf.mimeType);
+  storage.put(storage.keyOf(file.id), pdf.size, pdf.mimeType);
   await f.confirm(file.id, editor.session).expect(200);
+  const { key } = await db.file.findUniqueOrThrow({ where: { id: file.id } });
+  expect(key).toBe('comments/' + comment.id + '/' + file.id);
+  expect(await storage.head(key)).not.toBeNull();
   expect((await f.list(f.owner, path).expect(200)).body.items).toHaveLength(1);
   expect((await f.list().expect(200)).body.items).toEqual([]);
   await f.download(file.id, commenter.session).expect(200);

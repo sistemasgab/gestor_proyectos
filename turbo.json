@@ -31,7 +31,14 @@
     "@gab/api#test": {
       "dependsOn": ["^build"],
       "cache": false,
-      "passThroughEnv": ["TEST_DATABASE_URL", "CI"]
+      "passThroughEnv": [
+        "TEST_DATABASE_URL",
+        "CI",
+        "S3_TEST_ENDPOINT",
+        "S3_TEST_BUCKET",
+        "S3_TEST_ACCESS_KEY_ID",
+        "S3_TEST_SECRET_ACCESS_KEY"
+      ]
     },
     "@gab/api#dev": {
       "dependsOn": ["^build"],

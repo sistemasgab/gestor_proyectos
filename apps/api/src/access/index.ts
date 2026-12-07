@@ -158,7 +158,8 @@ export async function boardAccess(
       action === 'board.archive' ? patch : undefined,
     );
   }
-  return { board, role, workspaceRole, capabilities };
+  const archived = Boolean(board.archivedAt || workspace.archivedAt);
+  return { board, role, workspaceRole, capabilities, archived };
 }
 // Match boardAccess visibility, except lists omit archived boards even for owners,
 // who may still read them by id.

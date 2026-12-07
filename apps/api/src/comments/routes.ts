@@ -15,6 +15,7 @@ import {
   boardAccess,
   missing,
   forbidden,
+  conflict,
   assertWritable,
   type AccessDb,
 } from '../access/index.js';
@@ -91,10 +92,22 @@ async function writableComment(
     throw forbidden();
   }
   // Owners and global admins may moderate archived content without restoring
-  // it: viewing an archived board already requires the owner role.
+  // it: viewing an archived board already requires the owner role. Archived
+  // content keeps its files, so a comment with attachments stays.
   if (operation === 'delete') {
-    const { capabilities } = await boardAccess(db, actor, comment.item.boardId);
-    if (capabilities.includes('board.members.manage')) return;
+    const { capabilities, archived } = await boardAccess(
+      db,
+      actor,
+      comment.item.boardId,
+    );
+    if (capabilities.includes('board.members.manage')) {
+      if (
+        (archived || comment.item.archivedAt) &&
+        (await db.file.count({ where: { commentId: id } }))
+      )
+        throw conflict('Archived comments keep their attachments');
+      return;
+    }
   }
   const { capabilities } = await boardAccess(
     db,

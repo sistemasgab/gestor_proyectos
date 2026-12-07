@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -8,6 +9,7 @@ import {
   S3ServiceException,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { randomUUID } from 'node:crypto';
 import type { Env } from '../env.js';
 
 // Signed URLs are short-lived: long enough to start a 25 MB transfer, short enough
@@ -27,6 +29,7 @@ export interface PresignedDownload {
 export interface StoredObject {
   size: number;
   contentType: string | undefined;
+  etag: string | undefined;
 }
 // Storage port: the API signs transfers; binaries never pass through it.
 export interface FileStorage {
@@ -42,6 +45,9 @@ export interface FileStorage {
     contentType: string;
   }): Promise<PresignedDownload>;
   head(key: string): Promise<StoredObject | null>;
+  // Server-side copy that succeeds only while the source still has `ifMatch` as its
+  // ETag; false when the source changed or vanished.
+  copy(input: { from: string; to: string; ifMatch: string }): Promise<boolean>;
   remove(key: string): Promise<void>;
 }
 
@@ -82,7 +88,12 @@ export class S3FileStorage implements FileStorage {
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
       // Bound storage calls so a hung endpoint cannot hold a request open.
-      requestHandler: { connectionTimeout: 2000, requestTimeout: 10000 },
+      requestHandler: {
+        connectionTimeout: 2000,
+        requestTimeout: 10000,
+        // Without this, an exceeded requestTimeout only logs a warning.
+        throwOnRequestTimeout: true,
+      },
     });
   }
   async presignUpload({
@@ -137,7 +148,11 @@ export class S3FileStorage implements FileStorage {
       const head = await this.client.send(
         new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
       );
-      return { size: head.ContentLength ?? 0, contentType: head.ContentType };
+      return {
+        size: head.ContentLength ?? 0,
+        contentType: head.ContentType,
+        etag: head.ETag,
+      };
     } catch (error) {
       if (
         error instanceof NotFound ||
@@ -145,6 +160,34 @@ export class S3FileStorage implements FileStorage {
           error.$metadata.httpStatusCode === 404)
       )
         return null;
+      throw error;
+    }
+  }
+  async copy({
+    from,
+    to,
+    ifMatch,
+  }: {
+    from: string;
+    to: string;
+    ifMatch: string;
+  }) {
+    try {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket: this.bucket,
+          Key: to,
+          CopySource: `${this.bucket}/${encodeURIComponent(from).replace(/%2F/g, '/')}`,
+          CopySourceIfMatch: ifMatch,
+        }),
+      );
+      return true;
+    } catch (error) {
+      if (
+        error instanceof S3ServiceException &&
+        [404, 412].includes(error.$metadata.httpStatusCode ?? 0)
+      )
+        return false;
       throw error;
     }
   }
@@ -179,7 +222,7 @@ export class MemoryFileStorage implements FileStorage {
   private readonly signed = new Set<string>();
   constructor(readonly bucket: string) {}
   put(key: string, size: number, contentType: string) {
-    this.objects.set(key, { size, contentType });
+    this.objects.set(key, { size, contentType, etag: randomUUID() });
   }
   // Tests learn a file's key from the upload the API signed for it.
   keyOf(fileId: string) {
@@ -211,6 +254,20 @@ export class MemoryFileStorage implements FileStorage {
   }
   async head(key: string) {
     return this.objects.get(key) ?? null;
+  }
+  async copy({
+    from,
+    to,
+    ifMatch,
+  }: {
+    from: string;
+    to: string;
+    ifMatch: string;
+  }) {
+    const source = this.objects.get(from);
+    if (!source || source.etag !== ifMatch) return false;
+    this.objects.set(to, { ...source });
+    return true;
   }
   async remove(key: string) {
     this.objects.delete(key);
