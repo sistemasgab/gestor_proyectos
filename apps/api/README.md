@@ -51,3 +51,15 @@ The server always starts with database-backed Better Auth. It fails before liste
 - The admin-copyable reset link is not implemented here (T7).
 
 Run `pnpm test` with local PostgreSQL and Mailpit. The SMTP integration checks the message via Mailpit at `http://127.0.0.1:8025`; only that case may skip if Mailpit is unreachable. API contracts: `GET /v1/openapi.json`.
+
+## Idempotent creates
+
+`POST` creates of workspaces, boards, groups, columns, items and comments accept an optional `Idempotency-Key` header (1–255 visible ASCII characters) so a client retry never creates a second row:
+
+- The key is scoped to the signed-in user and stored in the same transaction as the create, with the method, path and a SHA-256 hash of the JSON body.
+- A repeat of the same request within 24 hours replays the stored `201` body with `Idempotent-Replayed: true` and runs no side effects again (no second activity entry, notification or email).
+- The same key with another body or route answers `422 IDEMPOTENCY_KEY_REUSED`; an invalid key answers `400`.
+- A concurrent duplicate waits for the first request and replays its response. A failed create stores nothing, so the same key can be retried.
+- Records older than 24 hours are ignored and pruned lazily when the same user creates with a key.
+
+Memberships (their primary key already answers `409`) and file upload init (a replay would return an expired upload URL) do not take the header.

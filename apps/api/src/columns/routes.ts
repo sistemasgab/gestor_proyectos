@@ -15,6 +15,7 @@ import {
   assertWritable,
 } from '../access/index.js';
 import { send } from '../access/response.js';
+import { createIdempotently } from '../idempotency/index.js';
 import { allocatePosition, positionPage } from '../access/position.js';
 
 export const boardColumns = Router();
@@ -34,14 +35,13 @@ boardColumns.get('/:boardId/columns', async (req, res) => {
 
 boardColumns.post('/:boardId/columns', async (req, res) => {
   const boardId = domainIdSchema.parse(req.params.boardId);
-  const row = await mutate(async (db) => {
+  await createIdempotently(req, res, columnSchema, async (db) => {
     await boardAccess(db, res.locals.user, boardId, 'column.write');
     const { placement, ...data } = createColumnSchema.parse(req.body);
 
     const position = await allocatePosition(db, 'Column', boardId, placement);
     return db.column.create({ data: { ...data, boardId, position } });
   });
-  send(res.status(201), columnSchema, row);
 });
 
 columns.patch('/:columnId', async (req, res) => {

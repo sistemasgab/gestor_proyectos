@@ -20,6 +20,7 @@ import {
   type AccessDb,
 } from '../access/index.js';
 import { send } from '../access/response.js';
+import { createIdempotently } from '../idempotency/index.js';
 import type { SessionUser } from '../auth.js';
 import { logActivity } from '../items/activity.js';
 import { itemFeed } from '../items/feed.js';
@@ -48,31 +49,36 @@ export function createComment(schedule: ScheduleNotifications) {
   return Router().post('/:itemId/comments', async (req, res) => {
     const id = domainIdSchema.parse(req.params.itemId),
       actor = res.locals.user;
-    const { row, deliveries } = await mutate(async (db) => {
-      const item = await db.item.findUnique({ where: { id } });
-      if (!item) throw missing();
-      const { board } = await boardAccess(
-        db,
-        actor,
-        item.boardId,
-        'comment.write',
-      );
-      assertWritable(item.archivedAt);
-      const { body } = commentBodySchema.parse(req.body);
-      const comment = await db.comment.create({
-        data: { itemId: item.id, authorId: actor.id, body },
-      });
-      await logActivity(db, item.id, actor.id, {
-        action: 'comment.created',
-        metadata: { commentId: comment.id },
-      });
-      return {
-        row: comment,
-        deliveries: await onComment(db, board, item, actor.id, comment.id),
-      };
-    });
-    schedule(deliveries);
-    send(res.status(201), commentSchema, row);
+    await createIdempotently(
+      req,
+      res,
+      commentSchema,
+      async (db) => {
+        const item = await db.item.findUnique({ where: { id } });
+        if (!item) throw missing();
+        const { board } = await boardAccess(
+          db,
+          actor,
+          item.boardId,
+          'comment.write',
+        );
+        assertWritable(item.archivedAt);
+        const { body } = commentBodySchema.parse(req.body);
+        const comment = await db.comment.create({
+          data: { itemId: item.id, authorId: actor.id, body },
+        });
+        await logActivity(db, item.id, actor.id, {
+          action: 'comment.created',
+          metadata: { commentId: comment.id },
+        });
+        return {
+          row: comment,
+          deliveries: await onComment(db, board, item, actor.id, comment.id),
+        };
+      },
+      // A replay never schedules the notification emails again.
+      { response: (r) => r.row, after: (r) => schedule(r.deliveries) },
+    );
   });
 }
 

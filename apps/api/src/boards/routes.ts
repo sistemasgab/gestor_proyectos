@@ -1,5 +1,6 @@
 import { successorOwners } from '../access/ownership.js';
 import { send } from '../access/response.js';
+import { createIdempotently } from '../idempotency/index.js';
 import { getPrismaClient } from '@gab/db';
 import {
   boardDetailSchema,
@@ -58,25 +59,21 @@ boards.get('/', async (req, res) => {
 boards.post('/', async (req, res) => {
   const data = createBoardSchema.parse(req.body),
     actor = res.locals.user;
-  send(
-    res.status(201),
-    boardSchema,
-    await mutate(async (db) => {
-      const { workspace } = await workspaceAccess(db, actor, data.workspaceId);
-      assertWritable(workspace.archivedAt);
-      // The creator becomes the board's owner, and only workspace members are
-      // effective owners; a global admin must join the workspace first.
-      if (!workspace.members.length)
-        throw conflict('Creator must belong to the workspace');
-      return db.board.create({
-        data: {
-          ...data,
-          ownerId: actor.id,
-          members: { create: { userId: actor.id, role: 'owner' } },
-        },
-      });
-    }),
-  );
+  await createIdempotently(req, res, boardSchema, async (db) => {
+    const { workspace } = await workspaceAccess(db, actor, data.workspaceId);
+    assertWritable(workspace.archivedAt);
+    // The creator becomes the board's owner, and only workspace members are
+    // effective owners; a global admin must join the workspace first.
+    if (!workspace.members.length)
+      throw conflict('Creator must belong to the workspace');
+    return db.board.create({
+      data: {
+        ...data,
+        ownerId: actor.id,
+        members: { create: { userId: actor.id, role: 'owner' } },
+      },
+    });
+  });
 });
 boards.get('/:boardId', async (req, res) => {
   const { board, role, capabilities } = await boardAccess(
