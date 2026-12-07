@@ -150,6 +150,21 @@ it('notifies workspace viewers but ignores assignees in archived columns', async
   expect(rows.map((row) => row.type)).toEqual(['assigned', 'commented']);
 });
 
+it.each([
+  ['explicitly off', false],
+  ['left at the createApp default', null],
+] as const)(
+  'keeps in-app notifications but sends no email when %s',
+  async (_label, option) => {
+    resetApp(fake, 30, false, option);
+    const f = await fixture();
+    await f.post().expect(201);
+    expect(await db.notification.count()).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.outbox.filter((m) => m.tag === 'notification')).toEqual([]);
+  },
+);
+
 it('excludes banned accounts from notifications and email', async () => {
   const f = await fixture();
   const banned = await f.join('banned');

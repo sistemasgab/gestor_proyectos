@@ -17,6 +17,7 @@ A user can run the reference board end to end in the local environment: groups, 
 - Archived content (user 2026-12-05): moderators (board owner, global admin) may hand off ownership and delete comments on archived items/boards/workspaces without unarchiving; everything else stays read-only.
 - Activity privacy (user 2026-12-05): the activity feed never stores content — no value contents and no item titles (renames log only that they happened).
 - Notifications (PLAN pendiente #1, user 2026-12-04): in-app (bell) **and** email on assignment and comment; email is async best-effort through the existing `EmailSender` port with a per-user opt-out.
+- Notification email off until T9 (user 2026-12-07): the email links to `/boards/:boardId/items/:itemId`, which the web does not serve yet; `createApp` defaults `notificationEmails` to false, in-app notifications unaffected.
 - Defaults (proposed by parent, confirmed by user 2026-12-04):
   - IDs: Postgres `uuid` for every domain table (matches `ActivityLog`).
   - Ordering: fractional-index string `position` for groups (per board) and items (per group), so drag and drop updates one row.
@@ -50,7 +51,7 @@ A user can run the reference board end to end in the local environment: groups, 
 - [x] T6 Notifications: create on assign/comment, in-app list + mark read, email via `EmailSender` with opt-out. Check: Supertest + Mailpit.
 - [ ] T7 Files: local S3 emulator in compose, presigned upload + confirm + download, limits from `shared`. Check: Vitest (S3 double) + integration against the emulator.
 - [ ] T8 Web: workspace/board navigation and board table (TanStack Table) with groups. Check: RTL + MSW.
-- [ ] T9 Web: cell editors per column type + item detail panel. Check: RTL + MSW.
+- [ ] T9 Web: cell editors per column type + item detail panel, served at `/boards/:boardId/items/:itemId` with access checks; then turn notification email back on (`createApp({ notificationEmails: true })` in `server.ts`). Check: RTL + MSW + Mailpit link opens the item.
 - [ ] T10 Web: filters, grouping and drag-and-drop reorder (dnd-kit). Check: RTL + MSW.
 - [ ] T11 Web: comments, files and notifications bell. Check: RTL + MSW.
 - [ ] T12 Reference board seed ("Departamento de sistemas") + Playwright E2E of the main flow + recorded manual pass. Check: Playwright locally.
@@ -95,6 +96,8 @@ A user can run the reference board end to end in the local environment: groups, 
 - T6 review (`893be6f`): risk `medium`, `slice_budget_reached`, consent granted, 1 lens (reliability), approved, acknowledged (lineage `review-7cd9beb0943215e6`). R3-001 (`WEB_URL` optional in the env schema → link building threw and every email failed generically) → `notificationDelivery` now skips email with an explicit warning when `WEB_URL` is unset; unit test added. Note: the shipped server cannot run in that configuration, because `server.ts` calls `createAuth`, which throws at startup when `WEB_URL` is unset; the guard only protects `createApp` callers that inject their own auth (tests). R3-002 (global admin recipient branch untested) → integration test: a non-member global admin creator is notified when another user comments. RED (unit) → GREEN; notification suites 7/7; lint/typecheck/format 0; `CI=1 pnpm test` 7/7 tasks.
 - 2026-12-05: PR #7 review (CodeRabbit). (1) minor, valid: banned accounts still qualified as notification recipients → recipient query excludes `banned = true`, matching `sessionResolver`. (2) minor, valid: every email was dispatched concurrently on the transport shared with password-reset/verification mail → one process-wide chain sends notification emails one at a time. (3) doc, valid: R3-001 entry corrected (`WEB_URL` is required at startup by `createAuth`). (4) trivial, skipped: re-checking eligibility/opt-out at dispatch; the window is one tick after commit and would cost a DB read per email. (5) valid, pending user decision: email link `/boards/:boardId/items/:itemId` has no web route yet (T8/T9). RED (2 recipients; peak 3) → GREEN.
 
+- 2026-12-07: Notification email turned off until T9 (user decision on the PR #7 link finding): `createApp` option `notificationEmails` (default false; integration support passes true). RED (email sent with the option off) → GREEN.
+
 ## Next step
 
-PR for T6 on `feat/fase-1-t6-notifications` (human approval); then T7 (files). Open follow-ups to revisit with real data: idempotent creates (decide before T8), listing work budget (statement timeout, max columns per board).
+PR for the notification-email switch (`fix/notification-email-off`); then T7 (files) from `main`. Open follow-ups: idempotent creates (decide before T8), listing work budget (statement timeout, max columns per board).

@@ -1,4 +1,7 @@
-import { notificationDelivery } from './notifications/create.js';
+import {
+  notificationDelivery,
+  type ScheduleNotifications,
+} from './notifications/create.js';
 import { notifications, preferences } from './notifications/routes.js';
 import type { EmailSender } from './email/port.js';
 import { comments, itemFeeds, createComment } from './comments/routes.js';
@@ -26,6 +29,11 @@ interface Dependencies {
   env: Env;
   logger: Logger;
   resolveSession: SessionResolver;
+  /**
+   * Off until the web serves the item page the email links to (Phase 1 T9);
+   * in-app notifications are created either way.
+   */
+  notificationEmails?: boolean;
   reportError?: (error: unknown) => void;
 }
 export function createApp({
@@ -35,8 +43,11 @@ export function createApp({
   resolveSession,
   reportError,
   auth,
+  notificationEmails = false,
 }: Dependencies) {
-  const schedule = notificationDelivery(emailSender, env.WEB_URL, logger);
+  const schedule: ScheduleNotifications = notificationEmails
+    ? notificationDelivery(emailSender, env.WEB_URL, logger)
+    : () => {};
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
