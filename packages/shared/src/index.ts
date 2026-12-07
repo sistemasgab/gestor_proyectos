@@ -10,6 +10,7 @@ export const errorCodeSchema = z.enum([
   'CONFLICT',
   'LAST_BOARD_OWNER',
   'INTERNAL_ERROR',
+  'SERVICE_UNAVAILABLE',
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
@@ -76,3 +77,6 @@ export const notificationPageSchema =
 export const notificationQuerySchema = paginationQuerySchema.extend({
   unread: z.enum(['true', 'false']).optional(),
 });
+export * from './files.js';
+import { fileSchema } from './files.js';
+export const filePageSchema = paginatedResponseSchema(fileSchema);

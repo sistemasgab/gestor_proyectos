@@ -9,6 +9,10 @@ import { createAuth, sessionResolver } from '../../src/auth/config.js';
 import { FakeEmailSender, type EmailSender } from '../../src/email/index.js';
 import { readEnv } from '../../src/env.js';
 import { createLogger } from '../../src/logging.js';
+import {
+  MemoryFileStorage,
+  type FileStorage,
+} from '../../src/files/storage.js';
 
 // Refuse a normal application database before deploying or truncating anything.
 const url =
@@ -35,7 +39,13 @@ export const logger = createLogger(env, {
   },
 });
 export const fake = new FakeEmailSender();
-function setup(sender: EmailSender = fake, max = 30, production = false) {
+export const storage = new MemoryFileStorage('test-bucket');
+function setup(
+  sender: EmailSender = fake,
+  max = 30,
+  production = false,
+  fileStorage: FileStorage | null = storage,
+) {
   const auth = createAuth(
     {
       ...env,
@@ -51,6 +61,7 @@ function setup(sender: EmailSender = fake, max = 30, production = false) {
     logger,
     auth,
     emailSender: sender,
+    fileStorage: fileStorage ?? undefined,
     resolveSession: sessionResolver(auth),
   });
   return { auth, http: request(app) };
@@ -76,6 +87,7 @@ beforeEach(async () => {
   );
   logs = '';
   fake.outbox.length = 0;
+  storage.objects.clear();
   resetApp();
 });
 afterAll(() => db.$disconnect());

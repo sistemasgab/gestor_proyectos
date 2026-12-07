@@ -1,7 +1,7 @@
 # Local infrastructure for development and integration tests.
 # Host ports avoid the defaults (5432/5433) so they do not clash with other local Postgres servers.
-# S3-compatible storage (R2 stand-in) is intentionally absent: the MinIO community image is no
-# longer published; the replacement is decided in Phase 1, when file uploads are implemented.
+# S3-compatible storage (R2 stand-in): SeaweedFS `weed mini`, because the MinIO community image is
+# no longer published. Local-only credentials live in docker/seaweedfs/s3.json.
 name: gab
 
 services:
@@ -33,5 +33,37 @@ services:
       timeout: 3s
       retries: 30
 
+  s3:
+    image: chrislusf/seaweedfs:4.54
+    # Buckets: gab-files (development) and gab-files-test (integration tests).
+    # CORS lets the local web app PUT/GET presigned URLs directly.
+    command:
+      - mini
+      - -dir=/data
+      - -bucket=gab-files,gab-files-test
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -s3.allowedOrigins=http://127.0.0.1:5173
+      - -admin.ui=false
+      - -webdav=false
+    ports:
+      - '127.0.0.1:58333:8333' # S3 API
+    volumes:
+      - s3-data:/data
+      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'wget',
+          '-q',
+          '-O',
+          '/dev/null',
+          'http://127.0.0.1:8333/healthz',
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   postgres-data:
+  s3-data:

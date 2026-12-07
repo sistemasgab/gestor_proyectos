@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "gab-local",
+      "credentials": [
+        { "accessKey": "gab-local", "secretKey": "gab-local-secret" }
+      ],
+      "actions": ["Read", "Write", "List", "Tagging", "Admin"]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
-# CI uses only disposable PostgreSQL and Mailpit services; no deployment secrets.
+# CI uses only disposable PostgreSQL, Mailpit and S3-emulator services; no deployment secrets.
 # The API suite supplies its own auth settings and requires Mailpit on 1025/8025.
+# The S3 emulator needs command arguments, which job services cannot pass, so it starts
+# from docker-compose.yml.
 name: CI
 
 on:
@@ -58,4 +60,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: CI=1 pnpm test
+      - run: docker compose up -d --wait s3
+      - run: pnpm --filter @gab/api exec vitest run test/files.emulator.test.ts
+        env:
+          S3_TEST_ENDPOINT: http://127.0.0.1:58333
       - run: pnpm build

@@ -15,7 +15,6 @@ import {
   boardAccess,
   missing,
   forbidden,
-  conflict,
   assertWritable,
   type AccessDb,
 } from '../access/index.js';
@@ -23,6 +22,7 @@ import { send } from '../access/response.js';
 import type { SessionUser } from '../auth.js';
 import { logActivity } from '../items/activity.js';
 import { itemFeed } from '../items/feed.js';
+import type { DiscardObjects } from '../files/routes.js';
 
 export const itemFeeds = Router();
 export const comments = Router();
@@ -121,14 +121,21 @@ comments.patch('/:commentId', async (req, res) => {
   });
   send(res, commentSchema, row);
 });
-comments.delete('/:commentId', async (req, res) => {
-  const id = domainIdSchema.parse(req.params.commentId);
-  await mutate(async (db) => {
-    await writableComment(db, res.locals.user, id, 'delete');
-    const { count } = await db.comment.deleteMany({
-      where: { id, files: { none: {} } },
+// Attachments go with their comment: rows in the same transaction, objects after commit.
+export function deleteComment(discard: DiscardObjects) {
+  return Router().delete('/:commentId', async (req, res) => {
+    const id = domainIdSchema.parse(req.params.commentId);
+    const keys = await mutate(async (db) => {
+      await writableComment(db, res.locals.user, id, 'delete');
+      const files = await db.file.findMany({
+        where: { commentId: id },
+        select: { key: true },
+      });
+      await db.file.deleteMany({ where: { commentId: id } });
+      await db.comment.delete({ where: { id } });
+      return files.map((file) => file.key);
     });
-    if (!count) throw conflict('Comment has attachments');
+    await discard(keys);
+    res.sendStatus(204);
   });
-  res.sendStatus(204);
-});
+}
