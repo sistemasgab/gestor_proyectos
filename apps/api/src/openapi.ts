@@ -44,6 +44,12 @@ const schemas = {
   CommentBody: contracts.commentBodySchema,
   CommentPage: contracts.commentPageSchema,
   ActivityPage: contracts.activityPageSchema,
+  File: contracts.fileSchema,
+  FilePage: contracts.filePageSchema,
+  FileUpload: contracts.fileUploadSchema,
+  FileDownload: contracts.fileDownloadSchema,
+  CreateFile: contracts.createFileSchema,
+  CreateCommentFile: contracts.createCommentFileSchema,
   ItemPage: contracts.itemPageSchema,
   Item: contracts.itemSchema,
   CreateItem: contracts.createItemSchema,
@@ -87,6 +93,17 @@ function operation(
       403: response('ApiError', 'Insufficient permissions'),
       404: response('ApiError', 'Resource not found'),
       409: response('ApiError', 'Conflicting change'),
+    },
+  };
+}
+// Operations that sign storage URLs answer 503 while storage is not configured.
+function storageOperation(...args: Parameters<typeof operation>) {
+  const op = operation(...args);
+  return {
+    ...op,
+    responses: {
+      ...op.responses,
+      503: response('ApiError', 'File storage is not configured'),
     },
   };
 }
@@ -368,7 +385,60 @@ export const openapi = {
     '/v1/comments/{commentId}': {
       parameters: [pathId('commentId')],
       patch: operation('Edit your comment', 200, 'Comment', 'CommentBody'),
-      delete: operation('Delete a comment as its author or board owner', 204),
+      delete: operation(
+        'Delete a comment and its attachments as its author or board owner',
+        204,
+      ),
+    },
+    '/v1/items/{itemId}/files': {
+      parameters: [pathId('itemId')],
+      get: {
+        ...operation('List confirmed item files oldest first', 200, 'FilePage'),
+        parameters: paging,
+      },
+      post: storageOperation(
+        'Register an item file and sign its upload URL',
+        201,
+        'FileUpload',
+        'CreateFile',
+      ),
+    },
+    '/v1/comments/{commentId}/files': {
+      parameters: [pathId('commentId')],
+      get: {
+        ...operation(
+          'List confirmed comment files oldest first',
+          200,
+          'FilePage',
+        ),
+        parameters: paging,
+      },
+      post: storageOperation(
+        'Attach a file to your comment and sign its upload URL',
+        201,
+        'FileUpload',
+        'CreateCommentFile',
+      ),
+    },
+    '/v1/files/{fileId}/confirm': {
+      parameters: [pathId('fileId')],
+      post: storageOperation(
+        'Confirm your upload once storage holds the declared object',
+        200,
+        'File',
+      ),
+    },
+    '/v1/files/{fileId}/download': {
+      parameters: [pathId('fileId')],
+      get: storageOperation(
+        'Sign a short-lived download URL',
+        200,
+        'FileDownload',
+      ),
+    },
+    '/v1/files/{fileId}': {
+      parameters: [pathId('fileId')],
+      delete: operation('Remove a file as its uploader or board owner', 204),
     },
     '/v1/items/{itemId}/activity': {
       parameters: [pathId('itemId')],

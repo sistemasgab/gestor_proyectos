@@ -14,10 +14,11 @@ pnpm infra:up   # docker compose: Postgres 17 + Mailpit
 
 ### Local infrastructure
 
-| Service    | Host address                | Notes                                                        |
-| ---------- | --------------------------- | ------------------------------------------------------------ |
-| PostgreSQL | `127.0.0.1:55433`           | user/password `gab`/`gab`; databases `gab` (dev), `gab_test` |
-| Mailpit    | SMTP `1025`, web/API `8025` | catches every outgoing email; open <http://localhost:8025>   |
+| Service        | Host address                | Notes                                                                                                      |
+| -------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| PostgreSQL     | `127.0.0.1:55433`           | user/password `gab`/`gab`; databases `gab` (dev), `gab_test`                                               |
+| Mailpit        | SMTP `1025`, web/API `8025` | catches every outgoing email; open <http://localhost:8025>                                                 |
+| S3 (SeaweedFS) | `127.0.0.1:58333`           | local file storage; buckets `gab-files` (dev), `gab-files-test`; key/secret `gab-local`/`gab-local-secret` |
 
 Local environment values:
 
@@ -28,9 +29,13 @@ TEST_DATABASE_URL=postgresql://gab:gab@127.0.0.1:55433/gab_test
 EMAIL_TRANSPORT=smtp
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
+S3_ENDPOINT=http://127.0.0.1:58333
+S3_BUCKET=gab-files
+S3_ACCESS_KEY_ID=gab-local
+S3_SECRET_ACCESS_KEY=gab-local-secret
 ```
 
-Use `127.0.0.1`, not `localhost`: on WSL `localhost` may reach a different server on the Windows host. Never point local or CI email at Resend. There is no S3/R2 emulator yet; it is chosen in Phase 1 with file uploads.
+Use `127.0.0.1`, not `localhost`: on WSL `localhost` may reach a different server on the Windows host. Never point local or CI email at Resend. Local and CI file storage use the SeaweedFS emulator above, never real R2.
 
 ## Commands
 

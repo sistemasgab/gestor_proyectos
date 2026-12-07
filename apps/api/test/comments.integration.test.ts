@@ -89,25 +89,27 @@ it('pages comments oldest first and enforces board access and authorship', async
   await f.remove(second.id).expect(404);
 });
 
-it('rejects invalid bodies, attached-file deletion and archived item mutations', async () => {
+it('rejects invalid bodies and archived item mutations; deletes attachments with the comment', async () => {
   const f = await fixture(),
     comment = (await f.post('Valid').expect(201)).body;
   for (const invalid of ['  ', 'bad\0text', 'x'.repeat(10001)]) {
     await f.post(invalid).expect(400);
     await f.edit(comment.id, invalid).expect(400);
   }
+  const attached = (await f.post('Attached').expect(201)).body;
   await db.file.create({
     data: {
-      commentId: comment.id,
+      commentId: attached.id,
       uploaderId: f.member.id,
       name: 'note',
       mimeType: 'text/plain',
       size: 1,
-      bucket: 'test',
-      key: 'note',
+      bucket: 'test-bucket',
+      key: 'comments/' + attached.id + '/note',
     },
   });
-  await f.remove(comment.id).expect(409);
+  await f.remove(attached.id).expect(204);
+  expect(await db.file.count()).toBe(0);
   await f.patch({ archived: true }).expect(200);
   await f.post('Denied').expect(409);
   await f.edit(comment.id, 'Denied').expect(409);
@@ -235,7 +237,7 @@ it('seeks through equal timestamps by id in opposite directions for the two feed
   }
 });
 
-it('lets only moderators remove comments while the item, board or workspace is archived', async () => {
+it('lets only moderators remove comments without attachments while the item, board or workspace is archived', async () => {
   const f = await fixture();
   const editor = await seed('editor@test.local', 'member');
   await db.workspaceMember.create({
@@ -251,7 +253,22 @@ it('lets only moderators remove comments while the item, board or workspace is a
       async (body) => (await f.post(body).expect(201)).body.id as string,
     ),
   );
+  // Archived content keeps its files: a comment with attachments stays.
+  const attached = (await f.post('Attached').expect(201)).body;
+  await db.file.create({
+    data: {
+      commentId: attached.id,
+      uploaderId: f.member.id,
+      name: 'note',
+      mimeType: 'text/plain',
+      size: 1,
+      bucket: 'test-bucket',
+      key: 'comments/' + attached.id + '/note',
+    },
+  });
   await f.patch({ archived: true }).expect(200);
+  await f.remove(attached.id).expect(409);
+  expect(await db.file.count({ where: { commentId: attached.id } })).toBe(1);
   await f.remove(own.id, editorCookie).expect(409);
   await f.remove(ids[0]!).expect(204);
   await db.board.update({
@@ -265,7 +282,8 @@ it('lets only moderators remove comments while the item, board or workspace is a
     data: { archivedAt: new Date() },
   });
   await f.remove(ids[2]!).expect(204);
-  expect(await db.comment.count({ where: { itemId: f.item.id } })).toBe(1);
+  await f.remove(attached.id).expect(409);
+  expect(await db.comment.count({ where: { itemId: f.item.id } })).toBe(2);
   expect(
     (await db.item.findUniqueOrThrow({ where: { id: f.item.id } })).archivedAt,
   ).not.toBeNull();

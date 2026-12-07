@@ -51,6 +51,11 @@ export const activityEntrySchema = z.discriminatedUnion('action', [
     action: z.literal('comment.created'),
     metadata: z.strictObject({ commentId: domainIdSchema }),
   }),
+  // File names are content: only the file id is recorded.
+  entry.extend({
+    action: z.enum(['file.added', 'file.removed']),
+    metadata: z.strictObject({ fileId: domainIdSchema }),
+  }),
 ]);
 type EventFields<T> = T extends { action: infer A; metadata: infer M }
   ? { action: A; metadata: M }

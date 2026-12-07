@@ -23,6 +23,7 @@ import { send } from '../access/response.js';
 import type { SessionUser } from '../auth.js';
 import { logActivity } from '../items/activity.js';
 import { itemFeed } from '../items/feed.js';
+import type { DiscardObjects } from '../files/routes.js';
 
 export const itemFeeds = Router();
 export const comments = Router();
@@ -91,10 +92,22 @@ async function writableComment(
     throw forbidden();
   }
   // Owners and global admins may moderate archived content without restoring
-  // it: viewing an archived board already requires the owner role.
+  // it: viewing an archived board already requires the owner role. Archived
+  // content keeps its files, so a comment with attachments stays.
   if (operation === 'delete') {
-    const { capabilities } = await boardAccess(db, actor, comment.item.boardId);
-    if (capabilities.includes('board.members.manage')) return;
+    const { capabilities, archived } = await boardAccess(
+      db,
+      actor,
+      comment.item.boardId,
+    );
+    if (capabilities.includes('board.members.manage')) {
+      if (
+        (archived || comment.item.archivedAt) &&
+        (await db.file.count({ where: { commentId: id } }))
+      )
+        throw conflict('Archived comments keep their attachments');
+      return;
+    }
   }
   const { capabilities } = await boardAccess(
     db,
@@ -121,14 +134,21 @@ comments.patch('/:commentId', async (req, res) => {
   });
   send(res, commentSchema, row);
 });
-comments.delete('/:commentId', async (req, res) => {
-  const id = domainIdSchema.parse(req.params.commentId);
-  await mutate(async (db) => {
-    await writableComment(db, res.locals.user, id, 'delete');
-    const { count } = await db.comment.deleteMany({
-      where: { id, files: { none: {} } },
+// Attachments go with their comment: rows in the same transaction, objects after commit.
+export function deleteComment(discard: DiscardObjects) {
+  return Router().delete('/:commentId', async (req, res) => {
+    const id = domainIdSchema.parse(req.params.commentId);
+    const keys = await mutate(async (db) => {
+      await writableComment(db, res.locals.user, id, 'delete');
+      const files = await db.file.findMany({
+        where: { commentId: id },
+        select: { key: true },
+      });
+      await db.file.deleteMany({ where: { commentId: id } });
+      await db.comment.delete({ where: { id } });
+      return files.map((file) => file.key);
     });
-    if (!count) throw conflict('Comment has attachments');
+    await discard(keys);
+    res.sendStatus(204);
   });
-  res.sendStatus(204);
-});
+}

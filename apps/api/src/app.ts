@@ -4,7 +4,14 @@ import {
 } from './notifications/create.js';
 import { notifications, preferences } from './notifications/routes.js';
 import type { EmailSender } from './email/port.js';
-import { comments, itemFeeds, createComment } from './comments/routes.js';
+import {
+  comments,
+  itemFeeds,
+  createComment,
+  deleteComment,
+} from './comments/routes.js';
+import { discardObjects, fileRoutes } from './files/routes.js';
+import type { FileStorage } from './files/storage.js';
 import { boardItems, items, itemValues } from './items/routes.js';
 import { boardColumns, columns } from './columns/routes.js';
 import { boardGroups, groups } from './groups/routes.js';
@@ -25,6 +32,8 @@ import { healthSchema, openapi } from './openapi.js';
 
 interface Dependencies {
   emailSender: EmailSender;
+  // Optional: without it, file routes that need storage answer 503.
+  fileStorage?: FileStorage;
   auth?: Auth;
   env: Env;
   logger: Logger;
@@ -40,6 +49,7 @@ export function createApp({
   env,
   logger,
   emailSender,
+  fileStorage,
   resolveSession,
   reportError,
   auth,
@@ -48,6 +58,8 @@ export function createApp({
   const schedule: ScheduleNotifications = notificationEmails
     ? notificationDelivery(emailSender, env.WEB_URL, logger)
     : () => {};
+  const discard = discardObjects(fileStorage, logger);
+  const fileRouters = fileRoutes(fileStorage, discard);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
@@ -89,10 +101,18 @@ export function createApp({
     itemFeeds,
     itemValues(schedule),
     createComment(schedule),
+    fileRouters.itemFiles,
   );
+  app.use('/v1/files', requireAuth(resolveSession), fileRouters.files);
   app.use('/v1/notifications', requireAuth(resolveSession), notifications);
   app.use('/v1/me/preferences', requireAuth(resolveSession), preferences);
-  app.use('/v1/comments', requireAuth(resolveSession), comments);
+  app.use(
+    '/v1/comments',
+    requireAuth(resolveSession),
+    comments,
+    deleteComment(discard),
+    fileRouters.commentFiles,
+  );
   app.use(
     '/v1/boards',
     requireAuth(resolveSession),

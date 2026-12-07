@@ -9,6 +9,7 @@ import {
   ownedBoardFixture,
   resetApp,
   seed,
+  storage,
 } from './support/integration.js';
 
 const inbox = '/v1/notifications';
@@ -156,7 +157,7 @@ it.each([
 ] as const)(
   'keeps in-app notifications but sends no email when %s',
   async (_label, option) => {
-    resetApp(fake, 30, false, option);
+    resetApp(fake, 30, false, storage, option);
     const f = await fixture();
     await f.post().expect(201);
     expect(await db.notification.count()).toBe(1);

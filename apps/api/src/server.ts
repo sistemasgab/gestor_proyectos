@@ -7,6 +7,7 @@ const logger = createLogger(env);
 const { getPrismaClient } = await import('@gab/db');
 const { createAuth, sessionResolver } = await import('./auth/config.js');
 const { createEmailSender } = await import('./email/index.js');
+const { createFileStorage } = await import('./files/storage.js');
 const db = getPrismaClient();
 const emailSender = createEmailSender(env, logger);
 const auth = createAuth(env, db, emailSender, logger);
@@ -15,6 +16,7 @@ const app = createApp({
   logger,
   auth,
   emailSender,
+  fileStorage: createFileStorage(env),
   resolveSession: sessionResolver(auth),
   reportError: sentry?.captureException,
 });

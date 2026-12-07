@@ -37,6 +37,12 @@ const schema = z
     AUTH_FRESH_AGE_SECONDS: z.coerce.number().int().positive().default(600),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(99).default(5),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
+    // S3-compatible file storage (R2 in deployments, the compose emulator locally).
+    S3_ENDPOINT: origin.optional(),
+    S3_REGION: z.string().trim().min(1).default('auto'),
+    S3_BUCKET: z.string().trim().min(3).max(63).optional(),
+    S3_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().trim().min(1).optional(),
     TRUSTED_ORIGINS: z
       .string()
       .default('')
@@ -49,7 +55,33 @@ const schema = z
   .refine(
     (env) => !(env.NODE_ENV === 'test' && env.EMAIL_TRANSPORT === 'resend'),
     { path: ['EMAIL_TRANSPORT'], message: 'Resend is disabled in tests' },
-  );
+  )
+  .superRefine((env, ctx) => {
+    const keys = [
+      'S3_ENDPOINT',
+      'S3_BUCKET',
+      'S3_ACCESS_KEY_ID',
+      'S3_SECRET_ACCESS_KEY',
+    ] as const;
+    if (keys.some((key) => env[key]))
+      for (const key of keys)
+        if (!env[key])
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Required when file storage is configured',
+          });
+    if (
+      env.NODE_ENV === 'test' &&
+      env.S3_ENDPOINT &&
+      new URL(env.S3_ENDPOINT).hostname !== '127.0.0.1'
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['S3_ENDPOINT'],
+        message: 'Tests may only use the local storage emulator',
+      });
+  });
 export type Env = z.infer<typeof schema>;
 export function readEnv(source: NodeJS.ProcessEnv): Env {
   const result = schema.safeParse(source);
