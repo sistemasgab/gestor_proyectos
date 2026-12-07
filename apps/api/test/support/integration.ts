@@ -35,7 +35,12 @@ export const logger = createLogger(env, {
   },
 });
 export const fake = new FakeEmailSender();
-function setup(sender: EmailSender = fake, max = 30, production = false) {
+function setup(
+  sender: EmailSender = fake,
+  max = 30,
+  production = false,
+  notificationEmails = true,
+) {
   const auth = createAuth(
     {
       ...env,
@@ -51,6 +56,7 @@ function setup(sender: EmailSender = fake, max = 30, production = false) {
     logger,
     auth,
     emailSender: sender,
+    notificationEmails,
     resolveSession: sessionResolver(auth),
   });
   return { auth, http: request(app) };
