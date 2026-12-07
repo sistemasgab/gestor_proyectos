@@ -22,6 +22,7 @@ const schemas = {
   BoardPage: contracts.paginatedResponseSchema(contracts.boardSchema),
   BoardMember: contracts.boardMemberSchema,
   BoardMembers: contracts.paginatedResponseSchema(contracts.boardMemberSchema),
+  BoardPeople: contracts.paginatedResponseSchema(contracts.boardPersonSchema),
   CreateWorkspace: contracts.createWorkspaceSchema,
   UpdateWorkspace: contracts.updateWorkspaceSchema,
   AddWorkspaceMember: contracts.addWorkspaceMemberSchema,
@@ -318,6 +319,17 @@ export const openapi = {
         'BoardMember',
         'AddBoardMember',
       ),
+    },
+    '/v1/boards/{boardId}/people': {
+      parameters: [pathId('boardId')],
+      get: {
+        ...operation(
+          'List active people who can view the board, by name (no emails)',
+          200,
+          'BoardPeople',
+        ),
+        parameters: paging,
+      },
     },
     '/v1/boards/{boardId}/members/{userId}': {
       parameters: [pathId('boardId'), pathId('userId')],

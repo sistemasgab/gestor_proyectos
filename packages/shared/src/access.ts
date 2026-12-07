@@ -98,3 +98,8 @@ export const boardMemberSchema = addBoardMemberSchema.extend({
   boardId: domainIdSchema,
   ...timestamps,
 });
+// A user who can view a board, for people pickers; never exposes email or role.
+export const boardPersonSchema = z.object({
+  id: authUserIdSchema,
+  name: z.string(),
+});
