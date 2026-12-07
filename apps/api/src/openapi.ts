@@ -119,6 +119,30 @@ function setValueOperation() {
     responses: { ...op.responses, 204: { description: 'Value cleared' } },
   };
 }
+// Optional retry key: a repeat within 24 h replays the first 201 response.
+function idempotentCreate(...args: Parameters<typeof operation>) {
+  const op = operation(...args);
+  return {
+    ...op,
+    parameters: [
+      {
+        name: contracts.IDEMPOTENCY_KEY_HEADER,
+        in: 'header',
+        required: false,
+        description:
+          'Per-user retry key; a repeat within 24 h replays the stored response with Idempotent-Replayed: true',
+        schema: z.toJSONSchema(contracts.idempotencyKeySchema),
+      },
+    ],
+    responses: {
+      ...op.responses,
+      422: response(
+        'ApiError',
+        'Idempotency-Key already used for a different request',
+      ),
+    },
+  };
+}
 const pathId = (name: string) => ({
   name,
   in: 'path',
@@ -204,7 +228,7 @@ export const openapi = {
         ...operation('List visible workspaces', 200, 'WorkspacePage'),
         parameters: paging,
       },
-      post: operation(
+      post: idempotentCreate(
         'Create a workspace as a global administrator',
         201,
         'Workspace',
@@ -260,7 +284,7 @@ export const openapi = {
           ...paging,
         ],
       },
-      post: operation(
+      post: idempotentCreate(
         'Create a board as a workspace member',
         201,
         'Board',
@@ -311,7 +335,7 @@ export const openapi = {
         ...operation('List active groups in position order', 200, 'GroupPage'),
         parameters: archivedPaging(),
       },
-      post: operation('Create group', 201, 'Group', 'CreateGroup'),
+      post: idempotentCreate('Create group', 201, 'Group', 'CreateGroup'),
     },
     '/v1/groups/{groupId}': {
       parameters: [pathId('groupId')],
@@ -328,7 +352,7 @@ export const openapi = {
         ),
         parameters: archivedPaging(),
       },
-      post: operation('Create column', 201, 'Column', 'CreateColumn'),
+      post: idempotentCreate('Create column', 201, 'Column', 'CreateColumn'),
     },
     '/v1/columns/{columnId}': {
       parameters: [pathId('columnId')],
@@ -368,7 +392,7 @@ export const openapi = {
           },
         ],
       },
-      post: operation('Create item', 201, 'Item', 'CreateItem'),
+      post: idempotentCreate('Create item', 201, 'Item', 'CreateItem'),
     },
     '/v1/items/{itemId}/columns/{columnId}': {
       parameters: [pathId('itemId'), pathId('columnId')],
@@ -380,7 +404,7 @@ export const openapi = {
         ...operation('List comments oldest first', 200, 'CommentPage'),
         parameters: paging,
       },
-      post: operation('Create a comment', 201, 'Comment', 'CommentBody'),
+      post: idempotentCreate('Create a comment', 201, 'Comment', 'CommentBody'),
     },
     '/v1/comments/{commentId}': {
       parameters: [pathId('commentId')],

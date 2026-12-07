@@ -16,6 +16,7 @@ import { boardItems, items, itemValues } from './items/routes.js';
 import { boardColumns, columns } from './columns/routes.js';
 import { boardGroups, groups } from './groups/routes.js';
 import { workspaces } from './workspaces/routes.js';
+import { REPLAYED_HEADER } from './idempotency/index.js';
 import { boards } from './boards/routes.js';
 import { issueResetLink } from './auth/reset-link.js';
 import { toNodeHandler } from 'better-auth/node';
@@ -66,7 +67,11 @@ export function createApp({
   app.use(
     requestLogger(logger),
     helmet(),
-    cors({ origin: env.TRUSTED_ORIGINS, credentials: true }),
+    cors({
+      origin: env.TRUSTED_ORIGINS,
+      credentials: true,
+      exposedHeaders: [REPLAYED_HEADER],
+    }),
   );
   if (auth)
     app.all(
