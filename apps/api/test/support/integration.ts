@@ -45,6 +45,8 @@ function setup(
   max = 30,
   production = false,
   fileStorage: FileStorage | null = storage,
+  // null omits the option so tests can exercise createApp's default.
+  notificationEmails: boolean | null = true,
 ) {
   const auth = createAuth(
     {
@@ -62,6 +64,7 @@ function setup(
     auth,
     emailSender: sender,
     fileStorage: fileStorage ?? undefined,
+    ...(notificationEmails === null ? {} : { notificationEmails }),
     resolveSession: sessionResolver(auth),
   });
   return { auth, http: request(app) };
