@@ -1,5 +1,6 @@
 import { MAX_FILE_SIZE_BYTES } from '@gab/shared';
 import { expect, it, vi } from 'vitest';
+import { AppError } from '../src/errors.js';
 import { MAX_FILES_PER_PARENT } from '../src/files/routes.js';
 import {
   cookie,
@@ -189,7 +190,10 @@ it('keeps confirmed bytes when a concurrent confirmation copies a re-uploaded ob
 // A transaction may commit even though the client sees an error (e.g. a lost COMMIT
 // acknowledgement): the copy must survive whenever the row may reference it.
 type Transaction = (operation: unknown, options?: object) => Promise<unknown>;
-function failSerializable(after: boolean) {
+function failSerializable(
+  after: boolean,
+  error = new Error('Connection lost'),
+) {
   const transaction = db.$transaction.bind(db) as unknown as Transaction;
   const spy = vi.spyOn(db, '$transaction');
   spy.mockImplementation((async (operation, options) => {
@@ -198,7 +202,7 @@ function failSerializable(after: boolean) {
       'Serializable';
     if (!serializable) return transaction(operation, options);
     if (after) await transaction(operation, options);
-    throw new Error('Connection lost');
+    throw error;
   }) as Transaction as never);
   return spy;
 }
@@ -218,7 +222,7 @@ it('keeps the confirmed object when an error surfaces after commit', async () =>
   expect(await storage.head(row.key)).toMatchObject({ size: pdf.size });
 });
 
-it('discards an uncommitted copy unless the row cannot be re-read', async () => {
+it('discards the copy after a rollback and keeps it when the outcome is unknown', async () => {
   const f = await fixture();
   const { file } = (await f.create(pdf).expect(201)).body;
   const staging = storage.keyOf(file.id);
@@ -227,26 +231,23 @@ it('discards an uncommitted copy unless the row cannot be re-read', async () => 
     [...storage.objects.keys()].filter(
       (k) => k.includes(file.id) && k !== staging,
     );
-  const spy = failSerializable(false);
+  // A reported conflict means nothing committed: the copy is not referenced.
+  const rolledBack = failSerializable(
+    false,
+    new AppError('CONFLICT', 409, 'Concurrent change; retry'),
+  );
   try {
-    // The row still points at staging, so the copy is not referenced: remove it.
-    await f.confirm(file.id).expect(500);
-    expect(copies()).toEqual([]);
-    // Without a re-read the copy may be referenced: keep it and warn.
-    const findUnique = db.file.findUnique.bind(db.file);
-    const read = vi
-      .spyOn(db.file, 'findUnique')
-      .mockImplementation(((args: { select?: object }) =>
-        args.select
-          ? Promise.reject(new Error('Database unavailable'))
-          : findUnique(args as never)) as never);
-    try {
-      await f.confirm(file.id).expect(500);
-    } finally {
-      read.mockRestore();
-    }
+    await f.confirm(file.id).expect(409);
   } finally {
-    spy.mockRestore();
+    rolledBack.mockRestore();
+  }
+  expect(copies()).toEqual([]);
+  // A lost connection may hide a COMMIT that still lands: keep the copy and warn.
+  const unknown = failSerializable(false);
+  try {
+    await f.confirm(file.id).expect(500);
+  } finally {
+    unknown.mockRestore();
   }
   const kept = copies();
   expect(kept).toHaveLength(1);

@@ -57,29 +57,23 @@ export function discardObjects(
   };
 }
 
-// A failed confirmation transaction may still have committed (e.g. a lost COMMIT
-// acknowledgement). Remove the copy only when the row provably does not reference it;
-// if the row cannot be re-read, keep the object rather than risk a dangling ready row.
-async function discardUnlessCommitted(
+// Every AppError out of the confirm transaction means it rolled back: thrown by the
+// callback before COMMIT, or a conflict/constraint error Postgres reported. Any other
+// error (lost connection, timeout) leaves the COMMIT outcome unknown, and a re-read
+// cannot settle it, so the copy is kept for orphan cleanup (PLAN pending decision #8)
+// rather than risk a ready row without bytes.
+async function discardIfRolledBack(
+  err: unknown,
   id: string,
   key: string,
   discard: DiscardObjects,
   logger: Logger,
 ) {
-  let row;
-  try {
-    row = await getPrismaClient().file.findUnique({
-      where: { id },
-      select: { key: true },
-    });
-  } catch (err) {
-    logger.warn(
-      { err, fileId: id, key },
-      'File confirmation outcome unknown; keeping copied object',
-    );
-    return;
-  }
-  if (row?.key !== key) await discard([key]);
+  if (err instanceof AppError) return discard([key]);
+  logger.warn(
+    { fileId: id, key },
+    'File confirmation outcome unknown; keeping copied object',
+  );
 }
 
 async function assertBelowFileLimit(
@@ -345,7 +339,7 @@ export function fileRoutes(
         return db.file.findUniqueOrThrow({ where: { id } });
       });
     } catch (err) {
-      await discardUnlessCommitted(id, key, discard, req.log);
+      await discardIfRolledBack(err, id, key, discard, req.log);
       throw err;
     }
     await discard([file.key]);
