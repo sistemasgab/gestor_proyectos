@@ -25,6 +25,7 @@ import {
   type AccessDb,
 } from '../access/index.js';
 import { send } from '../access/response.js';
+import { createIdempotently } from '../idempotency/index.js';
 import { allocatePosition } from '../access/position.js';
 
 import { itemPage } from './list.js';
@@ -42,7 +43,7 @@ async function writableGroup(db: AccessDb, boardId: string, id: string) {
 
 boardItems.post('/:boardId/items', async (req, res) => {
   const boardId = domainIdSchema.parse(req.params.boardId);
-  const row = await mutate(async (db) => {
+  await createIdempotently(req, res, itemSchema, async (db) => {
     await boardAccess(db, res.locals.user, boardId, 'item.write');
     const { placement, ...data } = createItemSchema.parse(req.body);
     await writableGroup(db, boardId, data.groupId);
@@ -61,7 +62,6 @@ boardItems.post('/:boardId/items', async (req, res) => {
     });
     return item;
   });
-  send(res.status(201), itemSchema, row);
 });
 
 items.get('/:itemId', async (req, res) => {

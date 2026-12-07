@@ -35,6 +35,7 @@ model User {
   notifications          Notification[]    @relation("Recipient")
   triggeredNotifications Notification[]    @relation("Actor")
   preference             UserPreference?
+  idempotencyKeys        IdempotencyKey[]
 
   @@map("user")
 }
@@ -345,4 +346,20 @@ model UserPreference {
   userId             String  @id
   user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   notificationEmails Boolean @default(true)
+}
+
+// One stored create response per user and Idempotency-Key, kept 24 h and pruned lazily.
+model IdempotencyKey {
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key         String
+  method      String
+  path        String
+  requestHash String
+  status      Int
+  body        Json
+  createdAt   DateTime @default(now())
+
+  @@id([userId, key])
+  @@index([createdAt])
 }

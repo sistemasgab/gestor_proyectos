@@ -14,6 +14,7 @@ import {
   assertWritable,
 } from '../access/index.js';
 import { send } from '../access/response.js';
+import { createIdempotently } from '../idempotency/index.js';
 import { allocatePosition, positionPage } from '../access/position.js';
 
 export const boardGroups = Router();
@@ -33,14 +34,13 @@ boardGroups.get('/:boardId/groups', async (req, res) => {
 
 boardGroups.post('/:boardId/groups', async (req, res) => {
   const boardId = domainIdSchema.parse(req.params.boardId);
-  const row = await mutate(async (db) => {
+  await createIdempotently(req, res, groupSchema, async (db) => {
     await boardAccess(db, res.locals.user, boardId, 'group.write');
     const { placement, ...data } = createGroupSchema.parse(req.body);
 
     const position = await allocatePosition(db, 'Group', boardId, placement);
     return db.group.create({ data: { ...data, boardId, position } });
   });
-  send(res.status(201), groupSchema, row);
 });
 
 groups.patch('/:groupId', async (req, res) => {

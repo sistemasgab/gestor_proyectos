@@ -9,6 +9,7 @@ export const errorCodeSchema = z.enum([
   'RATE_LIMITED',
   'CONFLICT',
   'LAST_BOARD_OWNER',
+  'IDEMPOTENCY_KEY_REUSED',
   'INTERNAL_ERROR',
   'SERVICE_UNAVAILABLE',
 ]);
@@ -20,6 +21,12 @@ export const apiErrorSchema = z.object({
   details: z.json().optional(),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;
+
+// Optional on selected POST creates; a retry with the same key replays the first response.
+export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+export const idempotencyKeySchema = z
+  .string()
+  .regex(/^[\x21-\x7e]{1,255}$/, 'Use 1-255 visible ASCII characters');
 
 export const accountRoleSchema = z.enum(['admin', 'member']);
 export type AccountRole = z.infer<typeof accountRoleSchema>;

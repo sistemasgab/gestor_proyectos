@@ -1,5 +1,6 @@
 import { revokeWorkspaceBoardAccess } from '../access/ownership.js';
 import { send } from '../access/response.js';
+import { createIdempotently } from '../idempotency/index.js';
 import { getPrismaClient } from '@gab/db';
 import {
   workspaceSchema,
@@ -49,10 +50,8 @@ workspaces.get('/', async (req, res) => {
 workspaces.post('/', async (req, res) => {
   if (res.locals.user.role !== 'admin') throw forbidden();
   const { name } = createWorkspaceSchema.parse(req.body);
-  send(
-    res.status(201),
-    workspaceSchema,
-    await getPrismaClient().workspace.create({
+  await createIdempotently(req, res, workspaceSchema, (db) =>
+    db.workspace.create({
       data: {
         name,
         members: { create: { userId: res.locals.user.id, role: 'admin' } },
