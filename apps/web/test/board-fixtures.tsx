@@ -126,6 +126,8 @@ export function boardHandlers({
   items = (() => []) as PageOf<ReturnType<typeof item>[]>,
   next = (() => null) as PageOf<string | null>,
   roster = people,
+  // Status to answer an items request with instead of a page (e.g. 400).
+  fail = (() => null) as (query: URLSearchParams) => number | null,
 } = {}) {
   const requests: string[] = [];
   server.use(
@@ -141,6 +143,9 @@ export function boardHandlers({
     http.get('*/v1/boards/:boardId/items', ({ request }) => {
       requests.push(request.url);
       const query = new URL(request.url).searchParams;
+      const status = fail(query);
+      if (status)
+        return HttpResponse.json({ code: 'VALIDATION_ERROR' }, { status });
       const groupId = query.get('groupId')!;
       const cursor = query.get('cursor');
       return page(items(groupId, cursor), next(groupId, cursor));

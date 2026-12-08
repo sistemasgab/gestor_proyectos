@@ -1,5 +1,5 @@
-import { useId, useMemo } from 'react';
-import { Link, Outlet } from '@tanstack/react-router';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import {
   useInfiniteQuery,
   useQuery,
@@ -33,6 +33,7 @@ import {
 import { CellValue, type Column } from './cells';
 import { EditableCell, type Item } from './editors';
 import { Form, UserMessage } from './forms';
+import { FilterBar, type BoardSearch } from './filters';
 import { boardKey, groupItemsKey } from './keys';
 
 type Group = z.output<typeof groupSchema>;
@@ -142,8 +143,50 @@ export const unavailable = (error: unknown) =>
   error instanceof Failure &&
   (error.status === 400 || error.status === 403 || error.status === 404);
 
-export function Board({ boardId }: { boardId: string }) {
+// Collapsed group ids per viewer and board. Storage may be unavailable
+// (private mode, blocked site data); collapsing then lasts for the visit.
+const collapsedKey = (boardId: string) => 'gab:collapsed:' + boardId;
+function useCollapsed(boardId: string) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => {
+    try {
+      const stored: unknown = JSON.parse(
+        localStorage.getItem(collapsedKey(boardId)) ?? '[]',
+      );
+      return new Set(
+        Array.isArray(stored)
+          ? stored.filter((id): id is string => typeof id === 'string')
+          : [],
+      );
+    } catch {
+      return new Set();
+    }
+  });
+  const toggle = (groupId: string) => {
+    const next = new Set(collapsed);
+    if (!next.delete(groupId)) next.add(groupId);
+    setCollapsed(next);
+    try {
+      localStorage.setItem(collapsedKey(boardId), JSON.stringify([...next]));
+    } catch {
+      // Keep the in-memory state only.
+    }
+  };
+  return [collapsed, toggle] as const;
+}
+
+export function Board({
+  boardId,
+  search,
+}: {
+  boardId: string;
+  search: BoardSearch;
+}) {
   const { path, detail, groups, columns, people } = useBoard(boardId);
+  const navigate = useNavigate();
+  const [collapsed, toggle] = useCollapsed(boardId);
+  const filter = search.filter && JSON.stringify(search.filter);
+  // The filter (as sent) the API last rejected with a 400.
+  const [rejected, setRejected] = useState<string>();
   const failed = [detail, groups, columns, people].find((q) => q.isError);
   if (failed && unavailable(failed.error))
     return (
@@ -171,6 +214,22 @@ export function Board({ boardId }: { boardId: string }) {
       <h1>{detail.data.name}</h1>
       {detail.data.description && <p>{detail.data.description}</p>}
       {archived && <p>Este tablero está archivado; solo puede consultarlo.</p>}
+      <FilterBar
+        search={search}
+        columns={columns.data}
+        people={people.data}
+        invalid={filter !== undefined && rejected === filter}
+        onChange={(next) =>
+          void navigate({
+            to: '.',
+            search: {
+              ...(next.q && { q: next.q }),
+              ...(next.filter && { filter: next.filter }),
+            },
+            replace: true,
+          })
+        }
+      />
       {groups.data.length === 0 ? (
         <p>Este tablero aún no tiene grupos.</p>
       ) : (
@@ -183,6 +242,11 @@ export function Board({ boardId }: { boardId: string }) {
             columns={columns.data}
             people={people.data}
             canEdit={can.has('item.write')}
+            search={search}
+            filter={filter}
+            onRejected={() => setRejected(filter)}
+            collapsed={collapsed.has(group.id)}
+            onToggle={() => toggle(group.id)}
           />
         ))
       )}
@@ -225,6 +289,11 @@ function GroupSection({
   columns,
   people,
   canEdit,
+  search,
+  filter,
+  onRejected,
+  collapsed,
+  onToggle,
 }: {
   path: string;
   boardId: string;
@@ -232,22 +301,44 @@ function GroupSection({
   columns: Column[];
   people: ReadonlyMap<string, string>;
   canEdit: boolean;
+  search: BoardSearch;
+  // `search.filter` as sent to the API (JSON).
+  filter: string | undefined;
+  onRejected: () => void;
+  collapsed: boolean;
+  onToggle: () => void;
 }) {
   const heading = useId();
+  const body = useId();
   const client = useQueryClient();
   const run = useIdempotentAction();
-  const queryKey = groupItemsKey(boardId, group.id);
+  const { q } = search;
+  const filtered = Boolean(q || filter);
   const items = useInfiniteQuery({
-    queryKey,
+    // Filters go after the group prefix, so invalidating a group's rows
+    // (refreshItem, the item panel) reaches every filtered variant.
+    queryKey: [...groupItemsKey(boardId, group.id), { q, filter }],
     queryFn: ({ pageParam }) =>
       getJson(path + '/items', itemPageSchema, {
         groupId: group.id,
+        q,
+        filter,
         limit: ITEM_PAGE_SIZE,
         cursor: pageParam,
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+    // A collapsed group fetches nothing until it is expanded.
+    enabled: !collapsed,
   });
+  // The API answers 400 to filters that no longer apply (archived column).
+  const rejected =
+    filter !== undefined &&
+    items.error instanceof Failure &&
+    items.error.status === 400;
+  useEffect(() => {
+    if (rejected) onRejected();
+  }, [rejected, onRejected]);
   const rows = useMemo(
     () => items.data?.pages.flatMap((p) => p.items) ?? [],
     [items.data],
@@ -258,52 +349,78 @@ function GroupSection({
       className="group"
       style={group.color ? { borderInlineStartColor: group.color } : undefined}
     >
-      <h2 id={heading}>{group.name}</h2>
-      {items.isPending ? (
-        <Loading />
-      ) : rows.length > 0 ? (
-        <ItemTable
-          labelledBy={heading}
-          boardId={boardId}
-          items={rows}
-          columns={columns}
-          people={people}
-          canEdit={canEdit}
-        />
-      ) : items.isError ? null : (
-        <p>Este grupo no tiene tareas.</p>
-      )}
-      {/* A failed "Cargar más" keeps the loaded rows; the button retries. */}
-      {items.isError && <LoadError error={items.error} what="las tareas" />}
-      {items.hasNextPage && (
+      <div className="group-head">
         <button
-          className="secondary"
-          disabled={items.isFetchingNextPage}
-          onClick={() => void items.fetchNextPage()}
+          type="button"
+          className="secondary toggle"
+          aria-expanded={!collapsed}
+          aria-controls={body}
+          aria-label={
+            (collapsed ? 'Expandir' : 'Contraer') + ' «' + group.name + '»'
+          }
+          onClick={onToggle}
         >
-          {items.isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
+          <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
         </button>
-      )}
-      {canEdit && (
-        <Form
-          keys={['taskName']}
-          submit="Agregar tarea"
-          clearOnSuccess
-          onSubmit={async ({ taskName }) => {
-            const body = { name: taskName, groupId: group.id };
-            await run(body, (idempotencyKey) =>
-              postJson(path + '/items', body, itemSchema, {
-                idempotencyKey,
-              }).catch((e: unknown) => {
-                throw new UserMessage(
-                  describe(e, 'No se pudo agregar la tarea.'),
-                );
-              }),
-            );
-            await client.invalidateQueries({ queryKey });
-          }}
-        />
-      )}
+        <h2 id={heading}>{group.name}</h2>
+      </div>
+      <div id={body} hidden={collapsed}>
+        {collapsed ? null : items.isPending ? (
+          <Loading />
+        ) : rows.length > 0 ? (
+          <ItemTable
+            labelledBy={heading}
+            boardId={boardId}
+            items={rows}
+            columns={columns}
+            people={people}
+            canEdit={canEdit}
+            search={search}
+          />
+        ) : items.isError ? null : (
+          <p>
+            {filtered
+              ? 'Ninguna tarea coincide con los filtros.'
+              : 'Este grupo no tiene tareas.'}
+          </p>
+        )}
+        {/* A failed "Cargar más" keeps the loaded rows; the button retries.
+            Rejected filters are reported once, above the groups. */}
+        {!collapsed && items.isError && !rejected && (
+          <LoadError error={items.error} what="las tareas" />
+        )}
+        {!collapsed && items.hasNextPage && (
+          <button
+            className="secondary"
+            disabled={items.isFetchingNextPage}
+            onClick={() => void items.fetchNextPage()}
+          >
+            {items.isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
+          </button>
+        )}
+        {!collapsed && canEdit && (
+          <Form
+            keys={['taskName']}
+            submit="Agregar tarea"
+            clearOnSuccess
+            onSubmit={async ({ taskName }) => {
+              const body = { name: taskName, groupId: group.id };
+              await run(body, (idempotencyKey) =>
+                postJson(path + '/items', body, itemSchema, {
+                  idempotencyKey,
+                }).catch((e: unknown) => {
+                  throw new UserMessage(
+                    describe(e, 'No se pudo agregar la tarea.'),
+                  );
+                }),
+              );
+              await client.invalidateQueries({
+                queryKey: groupItemsKey(boardId, group.id),
+              });
+            }}
+          />
+        )}
+      </div>
     </section>
   );
 }
@@ -315,6 +432,7 @@ function ItemTable({
   columns,
   people,
   canEdit,
+  search,
 }: {
   labelledBy: string;
   boardId: string;
@@ -322,6 +440,7 @@ function ItemTable({
   columns: Column[];
   people: ReadonlyMap<string, string>;
   canEdit: boolean;
+  search: BoardSearch;
 }) {
   const defs = useMemo<ColumnDef<Item>[]>(
     () => [
@@ -332,6 +451,7 @@ function ItemTable({
           <Link
             to="/boards/$boardId/items/$itemId"
             params={{ boardId, itemId: row.original.id }}
+            search={search}
           >
             {row.original.name}
           </Link>
@@ -357,7 +477,7 @@ function ItemTable({
           ),
       })),
     ],
-    [boardId, columns, people, canEdit],
+    [boardId, columns, people, canEdit, search],
   );
   // react-hooks/incompatible-library warns here; it only matters under the React
   // Compiler, which this build does not use, and nothing below memoizes table methods.

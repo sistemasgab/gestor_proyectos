@@ -32,6 +32,7 @@ import {
   type PendingSaves,
 } from './editors';
 import { Form, UserMessage } from './forms';
+import type { BoardSearch } from './filters';
 import { groupItemsKey, itemKey, itemPath } from './keys';
 
 type Entry = z.output<typeof activityEntrySchema>;
@@ -85,13 +86,16 @@ function Sheet({
 export function ItemPanel({
   boardId,
   itemId,
+  search,
 }: {
   boardId: string;
   itemId: string;
+  // The board's search and filters, kept when the panel closes.
+  search: BoardSearch;
 }) {
   const navigate = useNavigate();
   const close = () =>
-    void navigate({ to: '/boards/$boardId', params: { boardId } });
+    void navigate({ to: '/boards/$boardId', params: { boardId }, search });
   const { detail, groups, columns, people } = useBoard(boardId);
   const item = useQuery({
     queryKey: itemKey(itemId),
