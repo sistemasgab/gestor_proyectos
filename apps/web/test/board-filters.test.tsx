@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -194,6 +195,23 @@ it('keeps the search and filters through the item panel', async () => {
   expect(app.router.state.location.search).toEqual({ q: 'tarea', filter });
 });
 
+it('drops a search still being typed when filters are cleared', async () => {
+  boardHandlers();
+  const filter = [{ columnId: ids.text, op: 'is_empty' as const }];
+  const app = open(withSearch({ filter: JSON.stringify(filter) }));
+  await region('Pendientes');
+  await fill('Buscar tareas', 'red');
+  fireEvent.click(
+    within(await toolbar()).getByRole('button', { name: 'Quitar filtros' }),
+  );
+  // Longer than the search pause.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  expect(app.router.state.location.search).toEqual({});
+  expect(
+    ((await screen.findByLabelText('Buscar tareas')) as HTMLInputElement).value,
+  ).toBe('');
+});
+
 const twoGroups = () =>
   boardHandlers({
     groups: [group(ids.todo, 'Pendientes'), group(ids.done, 'Hecho', 'b')],
@@ -231,7 +249,8 @@ it('collapses a group, skips its fetch and remembers it per board', async () => 
   const requests = twoGroups();
   open(boardPath);
   await collapseTodo();
-  expect(localStorage.getItem('gab:collapsed:' + ids.board)).toContain(
+  // Per viewer: the signed-in user's id is part of the key.
+  expect(localStorage.getItem('gab:collapsed:alice:' + ids.board)).toContain(
     ids.todo,
   );
 

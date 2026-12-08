@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -38,9 +39,15 @@ import {
   type itemPageSchema,
   type placementSchema,
 } from '@gab/shared';
-import { describe, patchJson } from './api';
+import { describe, Failure, patchJson } from './api';
 import type { Item } from './editors';
-import { boardKey, groupItemsKey, itemKey, itemPath } from './keys';
+import {
+  boardItemsKey,
+  boardKey,
+  groupItemsKey,
+  itemKey,
+  itemPath,
+} from './keys';
 
 // Drag-and-drop reorder of items (within and across groups) and of groups.
 //
@@ -92,6 +99,11 @@ function rewrite(data: Pages, rows: Item[]): Pages {
 }
 const rowsOf = (data: Pages | undefined) =>
   data?.pages.flatMap((p) => p.items) ?? [];
+const loadedToEnd = (data: Pages | undefined) =>
+  Boolean(data && !data.pages.at(-1)?.nextCursor);
+// A 401 has already cleared the whole cache (session ended): rolling back or
+// refetching would only write stale rows into it.
+const sessionEnded = (e: unknown) => e instanceof Failure && e.status === 401;
 
 const kind = (type: DragData['type']) =>
   type === 'group' ? 'el grupo' : 'la tarea';
@@ -146,6 +158,9 @@ export function BoardReorder({
 }) {
   const client = useQueryClient();
   const [error, setError] = useState('');
+  // One move at a time per board: a later PATCH or rollback must not race an
+  // earlier one. Released once the move's refetch has settled.
+  const busy = useRef(false);
   const sensors = useSensors(
     // A small distance keeps clicks on the handle from starting a drag.
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -165,6 +180,7 @@ export function BoardReorder({
     if (!placement) return;
     await client.cancelQueries({ queryKey: key });
     client.setQueryData(key, next);
+    let ended = false;
     try {
       await patchJson(
         '/v1/groups/' + encodeURIComponent(id),
@@ -172,10 +188,19 @@ export function BoardReorder({
         groupSchema,
       );
     } catch (e) {
+      ended = sessionEnded(e);
+      if (ended) return;
       client.setQueryData(key, before);
       setError(describe(e, 'No se pudo mover el grupo.'));
     } finally {
-      await client.invalidateQueries({ queryKey: key });
+      // Item cursors carry the group position, so every group's loaded pages
+      // are refetched from the first one.
+      if (!ended)
+        await Promise.all(
+          [key, boardItemsKey(boardId)].map((queryKey) =>
+            client.invalidateQueries({ queryKey }),
+          ),
+        );
     }
   }
 
@@ -195,7 +220,16 @@ export function BoardReorder({
     let body: { groupId?: string; placement?: Placement };
     let nextSource: Item[];
     let nextTarget: Item[] | undefined;
-    if (source === target) {
+    if (source === target && !overId) {
+      // Dropped on its own heading: appended, shown now only when the last
+      // row is loaded (and nothing to do if it already is that row).
+      const loaded = loadedToEnd(sourceData);
+      if (loaded && from === sourceRows.length - 1) return;
+      body = { placement: {} };
+      nextSource = loaded
+        ? [...sourceRows.filter((r) => r.id !== id), sourceRows[from]!]
+        : sourceRows;
+    } else if (source === target) {
       const to = sourceRows.findIndex((r) => r.id === overId);
       if (to < 0) return;
       nextSource = arrayMove(sourceRows, from, to);
@@ -218,8 +252,7 @@ export function BoardReorder({
       } else {
         // Appended: shown now only when the target's last row is loaded.
         body = { groupId: target };
-        if (targetData && !targetData.pages.at(-1)?.nextCursor)
-          nextTarget = [...targetRows, moved];
+        if (loadedToEnd(targetData)) nextTarget = [...targetRows, moved];
       }
     }
     const keys = [sourceKey, targetKey];
@@ -229,22 +262,34 @@ export function BoardReorder({
     client.setQueryData(sourceKey, rewrite(sourceData, nextSource));
     if (targetData && nextTarget)
       client.setQueryData(targetKey, rewrite(targetData, nextTarget));
+    let ended = false;
     try {
       await patchJson(itemPath(id), body, itemSchema);
     } catch (e) {
+      ended = sessionEnded(e);
+      if (ended) return;
       client.setQueryData(sourceKey, sourceData);
       if (targetData && source !== target)
         client.setQueryData(targetKey, targetData);
       setError(describe(e, 'No se pudo mover la tarea.'));
     } finally {
-      await Promise.all(
-        [
-          groupItemsKey(boardId, source),
-          groupItemsKey(boardId, target),
-          itemKey(id),
-        ].map((queryKey) => client.invalidateQueries({ queryKey })),
-      );
+      if (!ended)
+        await Promise.all(
+          [
+            groupItemsKey(boardId, source),
+            groupItemsKey(boardId, target),
+            itemKey(id),
+          ].map((queryKey) => client.invalidateQueries({ queryKey })),
+        );
     }
+  }
+
+  function serialized(move: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
+    void move().finally(() => {
+      busy.current = false;
+    });
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
@@ -253,13 +298,15 @@ export function BoardReorder({
     if (!a || !o || !over || active.id === over.id) return;
     const id = String(active.id);
     if (a.type === 'group' && o.type === 'group')
-      void moveGroup(id, String(over.id));
+      serialized(() => moveGroup(id, String(over.id)));
     else if (a.type === 'item' && o.type !== 'group')
-      void moveItem(
-        id,
-        a.groupId,
-        o.groupId,
-        o.type === 'item' ? String(over.id) : null,
+      serialized(() =>
+        moveItem(
+          id,
+          a.groupId,
+          o.groupId,
+          o.type === 'item' ? String(over.id) : null,
+        ),
       );
   }
 

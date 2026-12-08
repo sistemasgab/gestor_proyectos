@@ -240,7 +240,8 @@ export function taskHandlers({
 
 type Row = ReturnType<typeof item>;
 // A board whose groups and items follow the moves the web sends: PATCH
-// bodies are recorded, and `fail` answers them with an error instead.
+// bodies are recorded, `fail` answers them with an error instead, and
+// `gate` (when set) holds their responses until it resolves.
 export function moveHandlers({
   groups: initialGroups = [
     group(ids.todo, 'Pendientes'),
@@ -259,6 +260,7 @@ export function moveHandlers({
       Object.entries(rows).map(([groupId, list]) => [groupId, [...list]]),
     ),
     fail: null as Fail,
+    gate: null as Promise<void> | null,
   };
   const patches: { path: string; body: Record<string, unknown> }[] = [];
   const requests = boardHandlers({
@@ -285,6 +287,7 @@ export function moveHandlers({
     http.patch('*/v1/items/:itemId', async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>;
       patches.push({ path: new URL(request.url).pathname, body });
+      await state.gate;
       if (state.fail)
         return HttpResponse.json(
           { code: state.fail.code },
@@ -305,6 +308,7 @@ export function moveHandlers({
     http.patch('*/v1/groups/:groupId', async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>;
       patches.push({ path: new URL(request.url).pathname, body });
+      await state.gate;
       if (state.fail)
         return HttpResponse.json(
           { code: state.fail.code },

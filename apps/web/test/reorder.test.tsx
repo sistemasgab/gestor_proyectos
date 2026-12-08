@@ -7,7 +7,8 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { open, setupScreens } from './support';
+import { http, HttpResponse } from 'msw';
+import { open, server, setupScreens } from './support';
 import {
   boardHandlers,
   group,
@@ -201,4 +202,114 @@ it('still opens a task from its link next to the handle', async () => {
   );
   await screen.findByRole('dialog', { name: 'Tarea 1' });
   expect(app.router.state.location.pathname).toBe(boardPath + '/items/' + task);
+});
+
+it('refetches every group from the first page after a group move', async () => {
+  const { patches, requests } = moveHandlers();
+  open(boardPath);
+  await within(await region('Pendientes')).findByRole('link', {
+    name: 'Tarea 1',
+  });
+  await within(await region('Hecho')).findByText('Este grupo no tiene tareas.');
+  const before = requests.length;
+  await drag(await handle('Mover grupo «Hecho»'), ['ArrowUp']);
+  await waitFor(() => expect(patches).toHaveLength(1));
+  // Item cursors carry the group position, so loaded pages start over.
+  await waitFor(() => {
+    const refetched = requests.slice(before).map((url) => new URL(url));
+    expect(
+      refetched.map((url) => url.searchParams.get('groupId')).sort(),
+    ).toEqual([ids.todo, ids.done].sort());
+    expect(refetched.every((url) => !url.searchParams.has('cursor'))).toBe(
+      true,
+    );
+  });
+});
+
+it('appends a task dropped on its own group heading', async () => {
+  const { patches } = moveHandlers({ groups: [group(ids.todo, 'Pendientes')] });
+  open(boardPath);
+  await drag(await handle('Mover «Tarea 1»'), ['ArrowUp']);
+  await waitFor(() =>
+    expect(patches).toEqual([
+      { path: '/v1/items/' + uuid(101), body: { placement: {} } },
+    ]),
+  );
+  await waitFor(async () =>
+    expect(await names('Pendientes')).toEqual([
+      'Tarea 2',
+      'Tarea 3',
+      'Tarea 1',
+    ]),
+  );
+});
+
+it('ignores new drags while a move is pending', async () => {
+  const { patches, state } = moveHandlers();
+  let release = () => {};
+  state.gate = new Promise((resolve) => (release = resolve));
+  open(boardPath);
+  await drag(await handle('Mover «Tarea 1»'), ['ArrowDown']);
+  await waitFor(() => expect(patches).toHaveLength(1));
+  await drag(await handle('Mover «Tarea 3»'), ['ArrowUp']);
+  await drag(await handle('Mover grupo «Hecho»'), ['ArrowUp']);
+  expect(patches).toHaveLength(1);
+  release();
+  await waitFor(async () =>
+    expect(await names('Pendientes')).toEqual([
+      'Tarea 2',
+      'Tarea 1',
+      'Tarea 3',
+    ]),
+  );
+  expect(patches).toHaveLength(1);
+});
+
+it.each([
+  {
+    what: 'a task',
+    name: 'Mover «Tarea 1»',
+    key: [...['board', ids.board, 'items', ids.todo], {}],
+  },
+  {
+    what: 'a group',
+    name: 'Mover grupo «Hecho»',
+    key: ['board', ids.board, 'groups'],
+  },
+])(
+  'does not restore $what into the cleared cache when the session ends',
+  async ({ name, key }) => {
+    const { patches, state } = moveHandlers();
+    state.fail = { status: 401, code: 'UNAUTHORIZED' };
+    const app = open(boardPath);
+    await drag(await handle(name), [
+      name.includes('grupo') ? 'ArrowUp' : 'ArrowDown',
+    ]);
+    await waitFor(() => expect(patches).toHaveLength(1));
+    await waitFor(() =>
+      expect(app.router.state.location.pathname).toBe('/login'),
+    );
+    await tick();
+    expect(app.client.getQueryData(key)).toBeUndefined();
+  },
+);
+
+it('refreshes both groups when a panel move is not confirmed', async () => {
+  const { state } = taskHandlers({
+    groups: [group(ids.todo, 'Pendientes'), group(ids.done, 'Hecho', 'b')],
+  });
+  // The move lands, but its response is lost.
+  server.use(
+    http.patch('*/v1/items/:itemId', () => {
+      state.groupId = ids.done;
+      return HttpResponse.json({ code: 'INTERNAL' }, { status: 500 });
+    }),
+  );
+  open(boardPath + '/items/' + task);
+  const dialog = await screen.findByRole('dialog', { name: 'Tarea 1' });
+  fireEvent.change(await within(dialog).findByLabelText('Mover a grupo'), {
+    target: { value: ids.done },
+  });
+  await within(dialog).findByText(/No se pudo completar la solicitud/);
+  await within(await region('Hecho')).findByRole('link', { name: 'Tarea 1' });
 });

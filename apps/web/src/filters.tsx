@@ -146,10 +146,16 @@ export function FilterBar({
 }) {
   const clauses = search.filter ?? [];
   const [adding, setAdding] = useState(false);
+  // Bumped by "Quitar filtros" to drop a search still being typed, even when
+  // the URL search itself does not change.
+  const [resets, setResets] = useState(0);
   const full = clauses.length >= MAX_FILTERS;
   const setFilter = (filter: ItemFilter[]) =>
     onChange({ ...search, filter: filter.length > 0 ? filter : undefined });
-  const clear = () => onChange({});
+  const clear = () => {
+    setResets(resets + 1);
+    onChange({});
+  };
   return (
     <div
       role="search"
@@ -158,6 +164,7 @@ export function FilterBar({
     >
       <div className="filter-row">
         <SearchInput
+          key={resets}
           value={search.q}
           onChange={(q) => onChange({ ...search, q })}
         />
@@ -221,7 +228,8 @@ export function FilterBar({
 }
 
 // Keeps typing local and publishes it after a pause; a change of the URL
-// value from elsewhere (e.g. "Quitar filtros") replaces the draft.
+// value from elsewhere replaces the draft, and a new `key` (from "Quitar
+// filtros") discards it along with its pending publish.
 function SearchInput({
   value,
   onChange,

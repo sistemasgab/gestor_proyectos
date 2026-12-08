@@ -28,6 +28,7 @@ import {
   getAllPages,
   getJson,
   postJson,
+  session,
   useIdempotentAction,
 } from './api';
 import { CellValue, type Column } from './cells';
@@ -153,14 +154,16 @@ export const unavailable = (error: unknown) =>
   (error.status === 400 || error.status === 403 || error.status === 404);
 
 // Collapsed group ids per viewer and board. Storage may be unavailable
-// (private mode, blocked site data); collapsing then lasts for the visit.
-const collapsedKey = (boardId: string) => 'gab:collapsed:' + boardId;
+// (private mode, blocked site data), or the viewer unknown; collapsing then
+// lasts for the visit.
 function useCollapsed(boardId: string) {
+  // The secured route loaded the session; reading it never refetches.
+  const viewer = useQuery({ ...session, enabled: false }).data?.id;
+  const key = viewer && 'gab:collapsed:' + viewer + ':' + boardId;
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => {
+    if (!key) return new Set();
     try {
-      const stored: unknown = JSON.parse(
-        localStorage.getItem(collapsedKey(boardId)) ?? '[]',
-      );
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
       return new Set(
         Array.isArray(stored)
           ? stored.filter((id): id is string => typeof id === 'string')
@@ -174,8 +177,9 @@ function useCollapsed(boardId: string) {
     const next = new Set(collapsed);
     if (!next.delete(groupId)) next.add(groupId);
     setCollapsed(next);
+    if (!key) return;
     try {
-      localStorage.setItem(collapsedKey(boardId), JSON.stringify([...next]));
+      localStorage.setItem(key, JSON.stringify([...next]));
     } catch {
       // Keep the in-memory state only.
     }

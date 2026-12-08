@@ -247,6 +247,10 @@ function MoveToGroup({
     setError('');
     try {
       await patchJson(itemPath(item.id), { groupId }, itemSchema);
+    } catch (e) {
+      setError(describe(e, 'No se pudo mover la tarea.'));
+    } finally {
+      // Also after a failure: the move may have landed without a response.
       await Promise.all(
         [
           itemKey(item.id),
@@ -254,9 +258,6 @@ function MoveToGroup({
           groupItemsKey(boardId, groupId),
         ].map((queryKey) => client.invalidateQueries({ queryKey })),
       );
-    } catch (e) {
-      setError(describe(e, 'No se pudo mover la tarea.'));
-    } finally {
       setBusy(false);
     }
   }
