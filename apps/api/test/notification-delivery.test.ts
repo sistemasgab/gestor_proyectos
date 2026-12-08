@@ -10,7 +10,7 @@ it('skips email with a warning when WEB_URL is not configured', async () => {
   schedule([
     {
       type: 'assigned',
-      to: 'user@test.local',
+      recipientId: 'user@test.local',
       boardId: 'b',
       itemId: 'i',
       itemName: 'Task',
@@ -43,10 +43,12 @@ it('sends notification emails one at a time', async () => {
     sender,
     'http://127.0.0.1:5173',
     logger,
+    // The recipient id doubles as the address; every recipient stays eligible.
+    async ({ recipientId }) => recipientId,
   );
-  const entry = (to: string) => ({
+  const entry = (recipientId: string) => ({
     type: 'assigned' as const,
-    to,
+    recipientId,
     boardId: 'b',
     itemId: 'i',
     itemName: 'Task',

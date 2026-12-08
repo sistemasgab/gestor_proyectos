@@ -11,6 +11,7 @@ import {
   seed,
   storage,
 } from './support/integration.js';
+import type { EmailSender } from '../src/email/index.js';
 
 const inbox = '/v1/notifications';
 const prefs = '/v1/me/preferences';
@@ -190,6 +191,8 @@ it('does not wait for delivery or lose the in-app notification on failure', asyn
   });
   await f.post().expect(201);
   expect(await db.notification.count()).toBe(1);
+  // The send starts after the dispatch-time recipient check.
+  await vi.waitFor(() => expect(reject).toBeDefined());
   reject(new Error('private-failure-detail'));
   await vi.waitFor(() =>
     expect(logs).toContain('Notification email delivery failed'),
@@ -289,3 +292,65 @@ it('notifies a global admin without memberships when someone else acts', async (
     }),
   ).toBe(1);
 });
+
+// Holds every send until released, so later emails wait in the queue.
+function gatedSender() {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const entered: string[] = [];
+  const sender: EmailSender = {
+    async send(message) {
+      entered.push(message.to);
+      await gate;
+      return fake.send(message);
+    },
+  };
+  return { sender, release, entered };
+}
+
+it.each([
+  {
+    change: 'board access is revoked',
+    apply: (boardId: string, userId: string) =>
+      db.boardMember.delete({ where: { boardId_userId: { boardId, userId } } }),
+  },
+  {
+    change: 'the account is banned',
+    apply: (_: string, userId: string) =>
+      db.user.update({ where: { id: userId }, data: { banned: true } }),
+  },
+  {
+    change: 'email notifications are turned off',
+    apply: (_: string, userId: string) =>
+      db.userPreference.upsert({
+        where: { userId },
+        create: { userId, notificationEmails: false },
+        update: { notificationEmails: false },
+      }),
+  },
+])(
+  'drops a queued email when $change before it goes out',
+  async ({ apply }) => {
+    const f = await fixture();
+    const first = await f.join('first');
+    const lost = await f.join('lost');
+    const kept = await f.join('kept');
+    const { sender, release, entered } = gatedSender();
+    resetApp(sender);
+    // The first email holds the transport; the next ones wait behind it.
+    await f.set([first.id]).expect(200);
+    await vi.waitFor(() => expect(entered).toEqual([first.email]));
+    await f.set([first.id, lost.id, kept.id]).expect(200);
+    expect(await db.notification.count()).toBe(3);
+    await apply(f.board.id, lost.id);
+    release();
+    await vi.waitFor(() =>
+      expect(fake.outbox.map((m) => m.to).sort()).toEqual(
+        [first.email, kept.email].sort(),
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.outbox.map((m) => m.to)).not.toContain(lost.email);
+    expect(logs).not.toContain(lost.email);
+  },
+);
