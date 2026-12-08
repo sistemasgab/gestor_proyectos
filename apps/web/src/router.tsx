@@ -14,6 +14,7 @@ import { auth, Failure, session, unwrap } from './api';
 import { Login, Forgot, Reset, Home, EmailFlow } from './account';
 import { Users } from './admin';
 import { Board } from './boards';
+import { ItemPanel } from './item-panel';
 import { reportError } from './telemetry';
 import { Form } from './forms';
 
@@ -109,6 +110,20 @@ const board = createRoute({
     return <Board key={boardId} boardId={boardId} />;
   },
 });
+// The board is a layout: its index shows only the board, and an item route
+// renders the detail panel over it (Board renders the Outlet).
+const boardIndex = createRoute({
+  getParentRoute: () => board,
+  path: '/',
+});
+const item = createRoute({
+  getParentRoute: () => board,
+  path: 'items/$itemId',
+  component: function ItemPage() {
+    const { boardId, itemId } = item.useParams();
+    return <ItemPanel key={itemId} boardId={boardId} itemId={itemId} />;
+  },
+});
 const tree = root.addChildren([
   login,
   reset,
@@ -119,7 +134,7 @@ const tree = root.addChildren([
   }),
   secured.addChildren([
     createRoute({ getParentRoute: () => secured, path: '/', component: Home }),
-    board,
+    board.addChildren([boardIndex, item]),
     createRoute({
       getParentRoute: () => secured,
       path: 'verify-email',

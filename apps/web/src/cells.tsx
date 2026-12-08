@@ -21,10 +21,10 @@ function parse<T extends ColumnType>(
   const result = schemas[type].safeParse(input);
   return result.success ? result.data : undefined;
 }
-const settingsOf = <T extends ColumnType>(column: Column, type: T) =>
+export const settingsOf = <T extends ColumnType>(column: Column, type: T) =>
   parse(columnSettingsSchemas, type, column.settings) as
     z.output<(typeof columnSettingsSchemas)[T]> | undefined;
-const valueOf = <T extends ColumnType>(type: T, value: unknown) =>
+export const valueOf = <T extends ColumnType>(type: T, value: unknown) =>
   parse(columnValueSchemas, type, value) as
     z.output<(typeof columnValueSchemas)[T]> | undefined;
 

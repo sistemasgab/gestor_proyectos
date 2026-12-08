@@ -51,11 +51,7 @@ export const session = queryOptions({
   retry: false,
 });
 // Every /v1 request goes through here: cookies, session expiry, error codes.
-async function v1<T extends z.ZodType>(
-  path: string,
-  schema: T,
-  init: RequestInit = {},
-): Promise<z.output<T>> {
+async function send(path: string, init: RequestInit = {}) {
   const res = await fetch(path, { ...init, credentials: 'include' });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
@@ -64,6 +60,14 @@ async function v1<T extends z.ZodType>(
       typeof body?.code === 'string' ? body.code : undefined,
     );
   }
+  return res;
+}
+async function v1<T extends z.ZodType>(
+  path: string,
+  schema: T,
+  init: RequestInit = {},
+): Promise<z.output<T>> {
+  const res = await send(path, init);
   return schema.parse(await res.json());
 }
 export function issueLink(id: string) {
@@ -99,6 +103,20 @@ export function postJson<T extends z.ZodType>(
     headers,
     body: JSON.stringify(body),
   });
+}
+// A 204 (for example, a cleared column value) resolves to undefined.
+export async function patchJson<T extends z.ZodType>(
+  path: string,
+  body: unknown,
+  schema?: T,
+): Promise<z.output<T> | undefined> {
+  const res = await send(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 204 || !schema) return undefined;
+  return schema.parse(await res.json());
 }
 // Bounded so a misbehaving cursor cannot loop forever.
 export const MAX_LIST_PAGES = 10;

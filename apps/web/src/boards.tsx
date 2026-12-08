@@ -1,5 +1,5 @@
 import { useId, useMemo } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, Outlet } from '@tanstack/react-router';
 import {
   useInfiniteQuery,
   useQuery,
@@ -21,7 +21,6 @@ import {
   itemPageSchema,
   itemSchema,
   workspaceSchema,
-  type itemWithValuesSchema,
 } from '@gab/shared';
 import {
   describe,
@@ -32,17 +31,22 @@ import {
   useIdempotentAction,
 } from './api';
 import { CellValue, type Column } from './cells';
+import { EditableCell, type Item } from './editors';
 import { Form, UserMessage } from './forms';
+import { boardKey, groupItemsKey } from './keys';
 
 type Group = z.output<typeof groupSchema>;
-type Item = z.output<typeof itemWithValuesSchema>;
 const ITEM_PAGE_SIZE = '50';
 const active = <T extends { archivedAt: string | null }>(rows: T[]) =>
   rows.filter((row) => !row.archivedAt);
-const Loading = () => <p role="status">Cargando…</p>;
-const LoadError = ({ error, what }: { error: unknown; what: string }) => (
-  <p role="alert">{describe(error, 'No se pudo cargar ' + what + '.')}</p>
-);
+export const Loading = () => <p role="status">Cargando…</p>;
+export const LoadError = ({
+  error,
+  what,
+}: {
+  error: unknown;
+  what: string;
+}) => <p role="alert">{describe(error, 'No se pudo cargar ' + what + '.')}</p>;
 
 export function Projects() {
   const workspaces = useQuery({
@@ -98,8 +102,7 @@ function Workspace({ id, name }: { id: string; name: string }) {
   );
 }
 
-const boardKey = (boardId: string) => ['board', boardId];
-function useBoard(boardId: string) {
+export function useBoard(boardId: string) {
   const path = '/v1/boards/' + encodeURIComponent(boardId);
   const key = boardKey(boardId);
   const detail = useQuery({
@@ -135,7 +138,7 @@ function useBoard(boardId: string) {
 
 // The API answers 400/403/404 alike for boards the user cannot see, including
 // when access is lost between the detail and its dependent reads.
-const unavailable = (error: unknown) =>
+export const unavailable = (error: unknown) =>
   error instanceof Failure &&
   (error.status === 400 || error.status === 403 || error.status === 404);
 
@@ -179,11 +182,13 @@ export function Board({ boardId }: { boardId: string }) {
             group={group}
             columns={columns.data}
             people={people.data}
-            canAddItem={can.has('item.write')}
+            canEdit={can.has('item.write')}
           />
         ))
       )}
       {can.has('group.write') && <NewGroup path={path} boardId={boardId} />}
+      {/* The item panel route renders over the board. */}
+      <Outlet />
     </div>
   );
 }
@@ -219,19 +224,19 @@ function GroupSection({
   group,
   columns,
   people,
-  canAddItem,
+  canEdit,
 }: {
   path: string;
   boardId: string;
   group: Group;
   columns: Column[];
   people: ReadonlyMap<string, string>;
-  canAddItem: boolean;
+  canEdit: boolean;
 }) {
   const heading = useId();
   const client = useQueryClient();
   const run = useIdempotentAction();
-  const queryKey = [...boardKey(boardId), 'items', group.id];
+  const queryKey = groupItemsKey(boardId, group.id);
   const items = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam }) =>
@@ -259,9 +264,11 @@ function GroupSection({
       ) : rows.length > 0 ? (
         <ItemTable
           labelledBy={heading}
+          boardId={boardId}
           items={rows}
           columns={columns}
           people={people}
+          canEdit={canEdit}
         />
       ) : items.isError ? null : (
         <p>Este grupo no tiene tareas.</p>
@@ -277,7 +284,7 @@ function GroupSection({
           {items.isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
         </button>
       )}
-      {canAddItem && (
+      {canEdit && (
         <Form
           keys={['taskName']}
           submit="Agregar tarea"
@@ -303,31 +310,54 @@ function GroupSection({
 
 function ItemTable({
   labelledBy,
+  boardId,
   items,
   columns,
   people,
+  canEdit,
 }: {
   labelledBy: string;
+  boardId: string;
   items: Item[];
   columns: Column[];
   people: ReadonlyMap<string, string>;
+  canEdit: boolean;
 }) {
   const defs = useMemo<ColumnDef<Item>[]>(
     () => [
-      { id: 'name', header: 'Tarea', cell: ({ row }) => row.original.name },
+      {
+        id: 'name',
+        header: 'Tarea',
+        cell: ({ row }) => (
+          <Link
+            to="/boards/$boardId/items/$itemId"
+            params={{ boardId, itemId: row.original.id }}
+          >
+            {row.original.name}
+          </Link>
+        ),
+      },
       ...columns.map((column): ColumnDef<Item> => ({
         id: column.id,
         header: column.title,
-        cell: ({ row }) => (
-          <CellValue
-            column={column}
-            value={row.original.values[column.id]}
-            people={people}
-          />
-        ),
+        cell: ({ row }) =>
+          canEdit && !row.original.archivedAt ? (
+            <EditableCell
+              column={column}
+              item={row.original}
+              boardId={boardId}
+              people={people}
+            />
+          ) : (
+            <CellValue
+              column={column}
+              value={row.original.values[column.id]}
+              people={people}
+            />
+          ),
       })),
     ],
-    [columns, people],
+    [boardId, columns, people, canEdit],
   );
   // react-hooks/incompatible-library warns here; it only matters under the React
   // Compiler, which this build does not use, and nothing below memoizes table methods.
