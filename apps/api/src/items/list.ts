@@ -18,6 +18,18 @@ const cursorKey = z.templateLiteral([
   domainIdSchema,
 ]);
 const order = 'g.position COLLATE "C", i.position COLLATE "C", i.id';
+// Values keyed by column id, limited to active columns.
+const values = `COALESCE((SELECT jsonb_object_agg(v."columnId", v.value)
+                 FROM "ColumnValue" v JOIN "Column" c ON c.id = v."columnId"
+                 WHERE v."itemId" = i.id AND c."archivedAt" IS NULL), '{}'::jsonb) AS values`;
+
+export async function activeValues(db: AccessDb, itemId: string) {
+  const [row] = await db.$queryRawUnsafe<{ values: Record<string, unknown> }[]>(
+    `SELECT ${values} FROM "Item" i WHERE i.id = $1::uuid`,
+    itemId,
+  );
+  return row?.values ?? {};
+}
 
 export async function itemPage(
   db: AccessDb,
@@ -83,10 +95,7 @@ export async function itemPage(
   const rows = await db.$queryRawUnsafe<
     { id: string; groupPosition: string; position: string }[]
   >(
-    `SELECT i.*, g.position AS "groupPosition",
-       COALESCE((SELECT jsonb_object_agg(v."columnId", v.value)
-                 FROM "ColumnValue" v JOIN "Column" c ON c.id = v."columnId"
-                 WHERE v."itemId" = i.id AND c."archivedAt" IS NULL), '{}'::jsonb) AS values
+    `SELECT i.*, g.position AS "groupPosition", ${values}
      FROM "Item" i JOIN "Group" g ON g.id = i."groupId"
      WHERE ${predicates.join(' AND ')} ORDER BY ${order} LIMIT ${bind(limit + 1)}`,
     ...args,

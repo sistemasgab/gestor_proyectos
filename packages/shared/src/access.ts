@@ -58,6 +58,8 @@ export const boardSchema = z.object({
 export const boardDetailSchema = boardSchema.extend({
   role: boardRoleSchema,
   capabilities: z.array(boardActionSchema),
+  // Effective archive state: the board or its workspace is archived.
+  archived: z.boolean(),
 });
 export const createWorkspaceSchema = z.strictObject({ name });
 const notEmpty = (value: object) => Object.keys(value).length > 0;

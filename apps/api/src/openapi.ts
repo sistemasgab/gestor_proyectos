@@ -53,6 +53,7 @@ const schemas = {
   CreateCommentFile: contracts.createCommentFileSchema,
   ItemPage: contracts.itemPageSchema,
   Item: contracts.itemSchema,
+  ItemWithValues: contracts.itemWithValuesSchema,
   CreateItem: contracts.createItemSchema,
   UpdateItem: contracts.updateItemSchema,
   ResetLink: resetLinkResponseSchema,
@@ -485,7 +486,7 @@ export const openapi = {
     },
     '/v1/items/{itemId}': {
       parameters: [pathId('itemId')],
-      get: operation('Read an item', 200, 'Item'),
+      get: operation('Read an item', 200, 'ItemWithValues'),
       patch: operation('Update item', 200, 'Item', 'UpdateItem'),
       delete: operation('Archive item', 204),
     },

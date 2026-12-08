@@ -5,10 +5,28 @@ import { auth, describe, Failure, session, unwrap } from './api';
 import { Form, UserMessage, useFreshAction } from './forms';
 import { Projects } from './boards';
 
+// An internal path (with its search and hash) to return to after signing in,
+// or undefined for anything that could leave the app.
+export function safeRedirect(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value.startsWith('/\\')
+  )
+    return undefined;
+  try {
+    const origin = window.location.origin;
+    return new URL(value, origin).origin === origin ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function Login() {
   const client = useQueryClient();
   const nav = useNavigate();
-  const { reset } = useSearch({ from: '/login' });
+  const { reset, redirect } = useSearch({ from: '/login' });
   return (
     <>
       <h1>Iniciar sesión</h1>
@@ -32,7 +50,7 @@ export function Login() {
             );
           }
           client.clear();
-          await nav({ to: '/', replace: true });
+          await nav({ href: safeRedirect(redirect) ?? '/', replace: true });
         }}
       />
       <Link to="/forgot-password">¿Olvidó su contraseña?</Link>

@@ -2,141 +2,23 @@
 import { expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import {
+  at,
+  board,
+  boardHandlers,
+  editor,
+  group,
+  ids,
+  item,
+  owner,
+  page,
+  region,
+  workspace,
+} from './board-fixtures';
 import { IDEMPOTENCY_KEY_HEADER } from '@gab/shared';
 import { open, server, session, setupScreens } from './support';
 
 setupScreens();
-
-const at = '2026-12-01T10:00:00.000Z';
-const uuid = (n: number) =>
-  '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
-const owner = 'a'.repeat(32);
-const ids = {
-  workspace: uuid(1),
-  otherWorkspace: uuid(2),
-  board: uuid(10),
-  otherBoard: uuid(11),
-  todo: uuid(20),
-  done: uuid(21),
-  text: uuid(30),
-  notes: uuid(31),
-  status: uuid(32),
-  people: uuid(33),
-  date: uuid(34),
-  number: uuid(35),
-  dropdown: uuid(36),
-  files: uuid(37),
-};
-const page = <T,>(items: T[], nextCursor: string | null = null) =>
-  HttpResponse.json({ items, nextCursor });
-const workspace = (id: string, name: string) => ({
-  id,
-  name,
-  createdAt: at,
-  updatedAt: at,
-  archivedAt: null,
-});
-const board = (id: string, name: string, workspaceId = ids.workspace) => ({
-  ...workspace(id, name),
-  workspaceId,
-  ownerId: owner,
-  description: null,
-  visibility: 'workspace',
-});
-const editor = [
-  'board.view',
-  'group.write',
-  'item.write',
-  'value.write',
-  'comment.write',
-  'file.write',
-];
-const detail = (capabilities = editor, archivedAt: string | null = null) => ({
-  ...board(ids.board, 'Departamento de sistemas'),
-  description: 'Solicitudes internas',
-  role: capabilities.length > 1 ? 'editor' : 'viewer',
-  capabilities,
-  archivedAt,
-});
-const positioned = (id: string, position: string) => ({
-  id,
-  boardId: ids.board,
-  position,
-  createdAt: at,
-  updatedAt: at,
-  archivedAt: null,
-});
-const group = (id: string, name: string, position = 'a') => ({
-  ...positioned(id, position),
-  name,
-  color: '#579bfc',
-});
-const column = (
-  id: string,
-  title: string,
-  type: string,
-  settings: object = {},
-) => ({ ...positioned(id, id), title, type, settings });
-const columns = [
-  column(ids.text, 'Referencia', 'text'),
-  column(ids.notes, 'Notas', 'long_text'),
-  column(ids.status, 'Estado', 'status', {
-    labels: [{ id: 'done', name: 'Listo', color: '#00c875' }],
-  }),
-  column(ids.people, 'Responsable', 'people'),
-  column(ids.date, 'Fecha', 'date'),
-  column(ids.number, 'Costo', 'number', { decimals: 2, unit: 'MXN' }),
-  column(ids.dropdown, 'Prioridad', 'dropdown', {
-    options: [
-      { id: 'high', label: 'Alta' },
-      { id: 'urgent', label: 'Urgente' },
-    ],
-  }),
-  column(ids.files, 'Archivos', 'files'),
-];
-const item = (
-  n: number,
-  name: string,
-  groupId = ids.todo,
-  values: Record<string, unknown> = {},
-) => ({
-  ...positioned(uuid(100 + n), 'a' + n),
-  name,
-  groupId,
-  parentId: null,
-  createdById: owner,
-  values,
-});
-const people = [{ id: owner, name: 'Bruno Díaz' }];
-
-type PageOf<T> = (groupId: string, cursor: string | null) => T;
-function boardHandlers({
-  capabilities = editor,
-  archivedAt = null as string | null,
-  groups = [group(ids.todo, 'Pendientes')],
-  items = (() => []) as PageOf<ReturnType<typeof item>[]>,
-  next = (() => null) as PageOf<string | null>,
-} = {}) {
-  const requests: string[] = [];
-  server.use(
-    session(),
-    http.get('*/v1/boards/:boardId', () =>
-      HttpResponse.json(detail(capabilities, archivedAt)),
-    ),
-    http.get('*/v1/boards/:boardId/groups', () => page(groups)),
-    http.get('*/v1/boards/:boardId/columns', () => page(columns)),
-    http.get('*/v1/boards/:boardId/people', () => page(people)),
-    http.get('*/v1/boards/:boardId/items', ({ request }) => {
-      requests.push(request.url);
-      const query = new URL(request.url).searchParams;
-      const groupId = query.get('groupId')!;
-      const cursor = query.get('cursor');
-      return page(items(groupId, cursor), next(groupId, cursor));
-    }),
-  );
-  return requests;
-}
-const region = (name: string) => screen.findByRole('region', { name });
 
 it('lists workspaces with links to their boards', async () => {
   server.use(
@@ -295,11 +177,11 @@ it('adds tasks with one idempotency key per action', async () => {
   await within(todo).findByRole('alert');
   expect((input as HTMLInputElement).value).toBe('Instalar impresora');
   fireEvent.click(within(todo).getByRole('button', { name: 'Agregar tarea' }));
-  await within(todo).findByText('Instalar impresora', { selector: 'td' });
+  await within(todo).findByText('Instalar impresora', { selector: 'td a' });
   await waitFor(() => expect((input as HTMLInputElement).value).toBe(''));
   fireEvent.change(input, { target: { value: 'Renovar licencias' } });
   fireEvent.click(within(todo).getByRole('button', { name: 'Agregar tarea' }));
-  await within(todo).findByText('Renovar licencias', { selector: 'td' });
+  await within(todo).findByText('Renovar licencias', { selector: 'td a' });
   expect(keys).toHaveLength(3);
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
@@ -359,6 +241,20 @@ it('keeps a read-only view of an archived board for its owner', async () => {
   boardHandlers({
     capabilities: [...editor, 'board.archive', 'board.members.manage'],
     archivedAt: at,
+  });
+  open('/boards/' + ids.board);
+  await within(await region('Pendientes')).findByText(
+    'Este grupo no tiene tareas.',
+  );
+  screen.getByText('Este tablero está archivado; solo puede consultarlo.');
+  expect(screen.queryByLabelText('Nueva tarea')).toBeNull();
+  expect(screen.queryByLabelText('Nuevo grupo')).toBeNull();
+});
+
+it('keeps a board read-only when its workspace is archived', async () => {
+  boardHandlers({
+    capabilities: [...editor, 'board.archive', 'board.members.manage'],
+    archived: true,
   });
   open('/boards/' + ids.board);
   await within(await region('Pendientes')).findByText(

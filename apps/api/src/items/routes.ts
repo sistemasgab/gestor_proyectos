@@ -12,6 +12,7 @@ import {
   storedColumnValueSchema,
   setColumnValueSchema,
   itemSchema,
+  itemWithValuesSchema,
   createItemSchema,
   updateItemSchema,
   domainIdSchema,
@@ -28,7 +29,7 @@ import { send } from '../access/response.js';
 import { createIdempotently } from '../idempotency/index.js';
 import { allocatePosition } from '../access/position.js';
 
-import { itemPage } from './list.js';
+import { activeValues, itemPage } from './list.js';
 
 export const boardItems = Router();
 export const items = Router();
@@ -71,11 +72,11 @@ items.get('/:itemId', async (req, res) => {
       const item = await db.item.findUnique({ where: { id } });
       if (!item) throw missing();
       await boardAccess(db, res.locals.user, item.boardId);
-      return item;
+      return { ...item, values: await activeValues(db, id) };
     },
     { isolationLevel: 'RepeatableRead' },
   );
-  send(res, itemSchema, row);
+  send(res, itemWithValuesSchema, row);
 });
 
 items.patch('/:itemId', async (req, res) => {

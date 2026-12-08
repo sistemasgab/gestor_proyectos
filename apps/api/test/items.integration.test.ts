@@ -268,3 +268,46 @@ it('filters by option ids longer than the search text limit', async () => {
     .expect(200);
   expect(body.items.map((i: { id: string }) => i.id)).toEqual([f.item.id]);
 });
+
+it('reads one item with the values of its active columns', async () => {
+  const f = await fixture();
+  const member = await cookie(f.member.email);
+  const read = (actor = member) =>
+    ctx.http.get('/v1/items/' + f.item.id).set('Cookie', actor);
+  const cases: [ColumnType, unknown][] = [
+    ['text', 'short'],
+    ['status', { labelId: 'ready' }],
+    ['people', { userIds: [f.admin.id] }],
+    ['date', { date: '2026-01-02' }],
+    ['number', { number: 3 }],
+  ];
+  const expected: Record<string, unknown> = {};
+  for (const [type, value] of cases) {
+    const c = await f.column(type);
+    await f.patch(c.id, value).expect(200);
+    expected[c.id] = value;
+  }
+  const hidden = await f.column('dropdown');
+  await f.patch(hidden.id, { optionIds: ['one'] }).expect(200);
+  await db.column.update({
+    where: { id: hidden.id },
+    data: { archivedAt: new Date() },
+  });
+  expect((await read().expect(200)).body).toMatchObject({
+    id: f.item.id,
+    name: 'Task %_One',
+    values: expected,
+  });
+  expect((await read().expect(200)).body.values).toEqual(expected);
+
+  const user = await seed('viewer@test.local', 'member'),
+    outsider = await cookie(user.email);
+  await read(outsider).expect(404);
+  await db.workspaceMember.create({
+    data: { workspaceId: f.workspace.id, userId: user.id, role: 'member' },
+  });
+  await db.boardMember.create({
+    data: { boardId: f.board.id, userId: user.id, role: 'viewer' },
+  });
+  expect((await read(outsider).expect(200)).body.values).toEqual(expected);
+});

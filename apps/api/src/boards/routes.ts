@@ -78,12 +78,12 @@ boards.post('/', async (req, res) => {
   });
 });
 boards.get('/:boardId', async (req, res) => {
-  const { board, role, capabilities } = await boardAccess(
+  const { board, role, capabilities, archived } = await boardAccess(
     getPrismaClient(),
     res.locals.user,
     domainIdSchema.parse(req.params.boardId),
   );
-  send(res, boardDetailSchema, { ...board, role, capabilities });
+  send(res, boardDetailSchema, { ...board, role, capabilities, archived });
 });
 boards.patch('/:boardId', async (req, res) => {
   const id = domainIdSchema.parse(req.params.boardId);

@@ -10,6 +10,7 @@ const title = z.string().trim().min(1).max(255);
 export const fields = {
   taskName: { label: 'Nueva tarea', schema: title, maxLength: 255 },
   groupName: { label: 'Nuevo grupo', schema: title, maxLength: 255 },
+  itemName: { label: 'Nombre de la tarea', schema: title, maxLength: 255 },
   name: {
     label: 'Nombre',
     schema: z.string().trim().min(1),
@@ -77,11 +78,13 @@ export function Form<K extends Key>({
   submit,
   onSubmit,
   clearOnSuccess = false,
+  defaults,
 }: {
   keys: K[];
   submit: string;
   onSubmit: (values: Record<K, string>) => Promise<void>;
   clearOnSuccess?: boolean;
+  defaults?: Partial<Record<K, string>>;
 }) {
   const id = useId();
   const schema = z
@@ -94,7 +97,10 @@ export function Form<K extends Key>({
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<Record<string, string>>({ resolver: zodResolver(schema) });
+  } = useForm<Record<string, string>>({
+    resolver: zodResolver(schema),
+    defaultValues: defaults,
+  });
   const [error, setError] = useState('');
   return (
     <form

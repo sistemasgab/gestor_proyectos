@@ -11,9 +11,10 @@ import {
 import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { auth, Failure, session, unwrap } from './api';
-import { Login, Forgot, Reset, Home, EmailFlow } from './account';
+import { Login, Forgot, Reset, Home, EmailFlow, safeRedirect } from './account';
 import { Users } from './admin';
 import { Board } from './boards';
+import { ItemPanel } from './item-panel';
 import { reportError } from './telemetry';
 import { Form } from './forms';
 
@@ -77,12 +78,17 @@ const secured = createRoute({
   getParentRoute: () => root,
   id: 'secured',
   component: Shell,
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, location }) => {
     try {
       return { user: await context.client.fetchQuery(session) };
     } catch (e) {
+      // Keeps the requested page, so signing in returns to it.
       if (e instanceof Failure && e.status === 401)
-        throw redirect({ to: '/login', replace: true });
+        throw redirect({
+          to: '/login',
+          search: location.href === '/' ? {} : { redirect: location.href },
+          replace: true,
+        });
       throw e;
     }
   },
@@ -91,8 +97,15 @@ const login = createRoute({
   getParentRoute: () => root,
   path: 'login',
   component: Login,
-  validateSearch: (v: Record<string, unknown>): { reset?: boolean } =>
-    v.reset === true ? { reset: true } : {},
+  validateSearch: (
+    v: Record<string, unknown>,
+  ): { reset?: boolean; redirect?: string } => {
+    const target = safeRedirect(v.redirect);
+    return {
+      ...(v.reset === true && { reset: true }),
+      ...(target && { redirect: target }),
+    };
+  },
 });
 const reset = createRoute({
   getParentRoute: () => root,
@@ -109,6 +122,20 @@ const board = createRoute({
     return <Board key={boardId} boardId={boardId} />;
   },
 });
+// The board is a layout: its index shows only the board, and an item route
+// renders the detail panel over it (Board renders the Outlet).
+const boardIndex = createRoute({
+  getParentRoute: () => board,
+  path: '/',
+});
+const item = createRoute({
+  getParentRoute: () => board,
+  path: 'items/$itemId',
+  component: function ItemPage() {
+    const { boardId, itemId } = item.useParams();
+    return <ItemPanel key={itemId} boardId={boardId} itemId={itemId} />;
+  },
+});
 const tree = root.addChildren([
   login,
   reset,
@@ -119,7 +146,7 @@ const tree = root.addChildren([
   }),
   secured.addChildren([
     createRoute({ getParentRoute: () => secured, path: '/', component: Home }),
-    board,
+    board.addChildren([boardIndex, item]),
     createRoute({
       getParentRoute: () => secured,
       path: 'verify-email',

@@ -17,6 +17,7 @@ const app = createApp({
   auth,
   emailSender,
   fileStorage: createFileStorage(env),
+  notificationEmails: true,
   resolveSession: sessionResolver(auth),
   reportError: sentry?.captureException,
 });
