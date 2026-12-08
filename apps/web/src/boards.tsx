@@ -35,6 +35,15 @@ import { EditableCell, type Item } from './editors';
 import { Form, UserMessage } from './forms';
 import { FilterBar, type BoardSearch } from './filters';
 import { boardKey, groupItemsKey } from './keys';
+import {
+  BoardReorder,
+  DragHandle,
+  ItemHandle,
+  itemsQueryKey,
+  SortableItems,
+  SortableRow,
+  useGroupDrag,
+} from './reorder';
 
 type Group = z.output<typeof groupSchema>;
 const ITEM_PAGE_SIZE = '50';
@@ -233,22 +242,29 @@ export function Board({
       {groups.data.length === 0 ? (
         <p>Este tablero aún no tiene grupos.</p>
       ) : (
-        groups.data.map((group) => (
-          <GroupSection
-            key={group.id}
-            path={path}
-            boardId={boardId}
-            group={group}
-            columns={columns.data}
-            people={people.data}
-            canEdit={can.has('item.write')}
-            search={search}
-            filter={filter}
-            onRejected={() => setRejected(filter)}
-            collapsed={collapsed.has(group.id)}
-            onToggle={() => toggle(group.id)}
-          />
-        ))
+        <BoardReorder
+          boardId={boardId}
+          view={{ q: search.q, filter }}
+          groups={groups.data}
+        >
+          {groups.data.map((group) => (
+            <GroupSection
+              key={group.id}
+              path={path}
+              boardId={boardId}
+              group={group}
+              columns={columns.data}
+              people={people.data}
+              canEdit={can.has('item.write')}
+              canMove={can.has('group.write')}
+              search={search}
+              filter={filter}
+              onRejected={() => setRejected(filter)}
+              collapsed={collapsed.has(group.id)}
+              onToggle={() => toggle(group.id)}
+            />
+          ))}
+        </BoardReorder>
       )}
       {can.has('group.write') && <NewGroup path={path} boardId={boardId} />}
       {/* The item panel route renders over the board. */}
@@ -289,6 +305,7 @@ function GroupSection({
   columns,
   people,
   canEdit,
+  canMove,
   search,
   filter,
   onRejected,
@@ -301,6 +318,7 @@ function GroupSection({
   columns: Column[];
   people: ReadonlyMap<string, string>;
   canEdit: boolean;
+  canMove: boolean;
   search: BoardSearch;
   // `search.filter` as sent to the API (JSON).
   filter: string | undefined;
@@ -317,7 +335,7 @@ function GroupSection({
   const items = useInfiniteQuery({
     // Filters go after the group prefix, so invalidating a group's rows
     // (refreshItem, the item panel) reaches every filtered variant.
-    queryKey: [...groupItemsKey(boardId, group.id), { q, filter }],
+    queryKey: itemsQueryKey(boardId, group.id, { q, filter }),
     queryFn: ({ pageParam }) =>
       getJson(path + '/items', itemPageSchema, {
         groupId: group.id,
@@ -343,13 +361,25 @@ function GroupSection({
     () => items.data?.pages.flatMap((p) => p.items) ?? [],
     [items.data],
   );
+  const { setNode, style, isDragging, handle, setZone, zoneOver } =
+    useGroupDrag(group, canMove);
   return (
     <section
+      ref={setNode}
       aria-labelledby={heading}
-      className="group"
-      style={group.color ? { borderInlineStartColor: group.color } : undefined}
+      className={isDragging ? 'group dragging' : 'group'}
+      style={{
+        ...style,
+        ...(group.color && { borderInlineStartColor: group.color }),
+      }}
     >
-      <div className="group-head">
+      <div
+        ref={setZone}
+        className={zoneOver ? 'group-head drop-target' : 'group-head'}
+      >
+        {handle && (
+          <DragHandle label={'Mover grupo «' + group.name + '»'} {...handle} />
+        )}
         <button
           type="button"
           className="secondary toggle"
@@ -448,13 +478,16 @@ function ItemTable({
         id: 'name',
         header: 'Tarea',
         cell: ({ row }) => (
-          <Link
-            to="/boards/$boardId/items/$itemId"
-            params={{ boardId, itemId: row.original.id }}
-            search={search}
-          >
-            {row.original.name}
-          </Link>
+          <span className="item-name">
+            <ItemHandle name={row.original.name} />
+            <Link
+              to="/boards/$boardId/items/$itemId"
+              params={{ boardId, itemId: row.original.id }}
+              search={search}
+            >
+              {row.original.name}
+            </Link>
+          </span>
         ),
       },
       ...columns.map((column): ColumnDef<Item> => ({
@@ -504,15 +537,21 @@ function ItemTable({
           ))}
         </thead>
         <tbody>
-          {table.getRowModel().rows.map((row) => (
-            <tr key={row.original.id}>
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
-              ))}
-            </tr>
-          ))}
+          <SortableItems items={items}>
+            {table.getRowModel().rows.map((row) => (
+              <SortableRow
+                key={row.original.id}
+                item={row.original}
+                enabled={canEdit && !row.original.archivedAt}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <td key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </td>
+                ))}
+              </SortableRow>
+            ))}
+          </SortableItems>
         </tbody>
       </table>
     </div>

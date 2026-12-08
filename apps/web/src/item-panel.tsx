@@ -187,11 +187,15 @@ function ItemDetails({
         />
       )}
       <dl className="fields">
-        {group && (
-          <div className="field">
-            <dt>Grupo</dt>
-            <dd>{group.name}</dd>
-          </div>
+        {canEdit ? (
+          <MoveToGroup boardId={boardId} item={item} groups={groups} />
+        ) : (
+          group && (
+            <div className="field">
+              <dt>Grupo</dt>
+              <dd>{group.name}</dd>
+            </div>
+          )
         )}
         {columns.map((column) => (
           <div key={column.id} className="field">
@@ -220,6 +224,67 @@ function ItemDetails({
       {canEdit && <ArchiveItem boardId={boardId} item={item} close={close} />}
       <Activity itemId={item.id} columns={columns} people={people} />
     </PendingSavesContext.Provider>
+  );
+}
+
+// The keyboard and screen reader alternative to dragging a row to another
+// group: the task is appended to the chosen group.
+function MoveToGroup({
+  boardId,
+  item,
+  groups,
+}: {
+  boardId: string;
+  item: Item;
+  groups: Group[];
+}) {
+  const client = useQueryClient();
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function move(groupId: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await patchJson(itemPath(item.id), { groupId }, itemSchema);
+      await Promise.all(
+        [
+          itemKey(item.id),
+          groupItemsKey(boardId, item.groupId),
+          groupItemsKey(boardId, groupId),
+        ].map((queryKey) => client.invalidateQueries({ queryKey })),
+      );
+    } catch (e) {
+      setError(describe(e, 'No se pudo mover la tarea.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="field">
+      <dt>
+        <label htmlFor={id}>Mover a grupo</label>
+      </dt>
+      <dd>
+        <select
+          id={id}
+          value={item.groupId}
+          disabled={busy}
+          onChange={(e) => void move(e.target.value)}
+        >
+          {/* An archived current group is still shown as the selection. */}
+          {!groups.some((g) => g.id === item.groupId) && (
+            <option value={item.groupId}>Grupo actual</option>
+          )}
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+        {error && <p role="alert">{error}</p>}
+      </dd>
+    </div>
   );
 }
 
