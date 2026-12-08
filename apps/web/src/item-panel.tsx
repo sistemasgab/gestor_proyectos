@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
   useInfiniteQuery,
@@ -16,7 +23,14 @@ import {
 import { describe, getJson, patchJson } from './api';
 import { LoadError, Loading, unavailable, useBoard } from './boards';
 import { CellValue, UNKNOWN_PERSON, type Column } from './cells';
-import { ColumnEditor, refreshItem, type Item } from './editors';
+import {
+  ColumnEditor,
+  PendingSavesContext,
+  refreshItem,
+  settleSaves,
+  type Item,
+  type PendingSaves,
+} from './editors';
 import { Form, UserMessage } from './forms';
 import { groupItemsKey, itemKey, itemPath } from './keys';
 
@@ -141,8 +155,9 @@ function ItemDetails({
   const archived = item.archivedAt !== null;
   const canEdit = editable && !archived;
   const group = groups.find((g) => g.id === item.groupId);
+  const [pending] = useState<PendingSaves>(() => new Map());
   return (
-    <>
+    <PendingSavesContext.Provider value={pending}>
       {archived && <p>Esta tarea está archivada.</p>}
       {canEdit && (
         <Form
@@ -200,7 +215,7 @@ function ItemDetails({
       </dl>
       {canEdit && <ArchiveItem boardId={boardId} item={item} close={close} />}
       <Activity itemId={item.id} columns={columns} people={people} />
-    </>
+    </PendingSavesContext.Provider>
   );
 }
 
@@ -216,9 +231,16 @@ function ArchiveItem({
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const pending = useContext(PendingSavesContext);
   async function archive() {
     setBusy(true);
     setError('');
+    // Archiving first would reject the panel's pending value saves.
+    if (pending && !(await settleSaves(pending))) {
+      setError('Guarde o corrija los cambios pendientes antes de archivar.');
+      setBusy(false);
+      return;
+    }
     try {
       await patchJson(itemPath(item.id), { archived: true }, itemSchema);
     } catch (e) {

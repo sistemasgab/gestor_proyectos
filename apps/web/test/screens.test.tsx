@@ -50,6 +50,29 @@ it('redirects signed-out visitors', async () => {
   open('/settings/email');
   await screen.findByRole('heading', { name: 'Iniciar sesión' });
 });
+it.each([
+  '//evil.example',
+  'https://evil.example',
+  '/\\evil.example',
+  'boards',
+])('ignores an unsafe destination after signing in: %s', async (target) => {
+  let signedIn = false;
+  server.use(
+    http.get('*/api/auth/get-session', () =>
+      signedIn
+        ? HttpResponse.json({ session: { id: 'active' }, user })
+        : HttpResponse.json(null),
+    ),
+    http.post('*/api/auth/sign-in/email', () => {
+      signedIn = true;
+      return HttpResponse.json({ user });
+    }),
+  );
+  const app = open('/login?redirect=' + encodeURIComponent(target));
+  await signin();
+  await screen.findByText('Hola, Alicia');
+  expect(app.router.state.location.href).toBe('/');
+});
 it('redirects members away from administration', async () => {
   server.use(session());
   open('/admin/users');

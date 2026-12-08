@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { http } from 'msw';
-import { open, server, setupScreens } from './support';
+import { http, HttpResponse } from 'msw';
+import { click, fill, open, server, setupScreens, user } from './support';
 import {
   at,
   carla,
@@ -273,4 +273,117 @@ it('describes the activity with names and loads more', async () => {
   await within(feed).findByText(/Bruno Díaz creó la tarea/);
   expect(cursors).toEqual([null, 'next-page']);
   expect(within(feed).queryByRole('button', { name: 'Cargar más' })).toBeNull();
+});
+
+it('clears an unsaved date without a request', async () => {
+  const { patches } = taskHandlers();
+  open(taskPath);
+  const dialog = await panel();
+  const input = (await within(dialog).findByLabelText(
+    'Fecha de «Tarea 1»',
+  )) as HTMLInputElement;
+  fireEvent.change(input, { target: { value: '2026-12-24' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Borrar fecha' }));
+  fireEvent.blur(input);
+  await waitFor(() => expect(input.value).toBe(''));
+  // Give a stray save the chance to start.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(patches).toEqual([]);
+  expect(input.value).toBe('');
+});
+
+// Holds value saves until released, then lets the task handlers store them.
+function holdValueSaves() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const started: string[] = [];
+  server.use(
+    http.patch('*/v1/items/:itemId/columns/:columnId', async ({ params }) => {
+      started.push(params.columnId as string);
+      await held;
+    }),
+  );
+  return { release, started };
+}
+
+it('archives only after a pending value save is stored', async () => {
+  const { patches } = taskHandlers();
+  const { release, started } = holdValueSaves();
+  const app = open(taskPath);
+  const dialog = await panel();
+  const input = await within(dialog).findByLabelText('Referencia de «Tarea 1»');
+  const archive = within(dialog).getByRole('button', {
+    name: 'Archivar tarea',
+  });
+  fireEvent.change(input, { target: { value: 'REQ-8' } });
+  // Clicking the button blurs the field first, which starts its save.
+  fireEvent.blur(input, { relatedTarget: archive });
+  fireEvent.click(archive);
+  await waitFor(() => expect(started).toEqual([ids.text]));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(patches).toEqual([]);
+  release();
+  await waitFor(() =>
+    expect(app.router.state.location.pathname).toBe(boardPath),
+  );
+  expect(patches).toEqual([
+    {
+      path: '/v1/items/' + task + '/columns/' + ids.text,
+      body: { value: 'REQ-8' },
+    },
+    { path: '/v1/items/' + task, body: { archived: true } },
+  ]);
+});
+
+it.each([
+  { status: 400, code: 'VALIDATION_ERROR' },
+  { status: 409, code: 'CONFLICT' },
+])('does not archive after a failed value save ($status)', async (fail) => {
+  const { patches, state } = taskHandlers();
+  state.fail = fail;
+  const app = open(taskPath);
+  const dialog = await panel();
+  const input = await within(dialog).findByLabelText('Referencia de «Tarea 1»');
+  const archive = within(dialog).getByRole('button', {
+    name: 'Archivar tarea',
+  });
+  fireEvent.change(input, { target: { value: 'REQ-8' } });
+  fireEvent.blur(input, { relatedTarget: archive });
+  fireEvent.click(archive);
+  await within(dialog).findByText(
+    'Guarde o corrija los cambios pendientes antes de archivar.',
+  );
+  expect(patches).toEqual([
+    {
+      path: '/v1/items/' + task + '/columns/' + ids.text,
+      body: { value: 'REQ-8' },
+    },
+  ]);
+  expect(app.router.state.location.pathname).toBe(taskPath);
+  expect(screen.getByRole('dialog', { name: 'Tarea 1' })).toBeTruthy();
+});
+
+it('returns to a deep-linked task after signing in', async () => {
+  taskHandlers();
+  let signedIn = false;
+  server.use(
+    http.get('*/api/auth/get-session', () =>
+      signedIn
+        ? HttpResponse.json({ session: { id: 'active' }, user })
+        : HttpResponse.json(null),
+    ),
+    http.post('*/api/auth/sign-in/email', () => {
+      signedIn = true;
+      return HttpResponse.json({ user });
+    }),
+  );
+  const app = open(taskPath + '?tab=1');
+  await screen.findByRole('heading', { name: 'Iniciar sesión' });
+  expect(app.router.state.location.pathname).toBe('/login');
+  await fill('Correo electrónico', user.email);
+  await fill('Contraseña', 'some-password');
+  await click('Iniciar sesión');
+  await panel();
+  expect(app.router.state.location.pathname).toBe(taskPath);
+  expect(app.router.state.location.searchStr).toBe('?tab=1');
 });

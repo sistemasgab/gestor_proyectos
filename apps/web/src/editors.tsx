@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -48,9 +50,26 @@ type EditorProps = {
   boardId: string;
   people: ReadonlyMap<string, string>;
   // Inline editors close after a save or a cancel and take focus on mount;
-  // panel editors (no onClose) stay mounted and revert on Escape.
-  onClose?: () => void;
+  // panel editors (no onClose) stay mounted and revert on Escape. byBlur
+  // tells a close caused by focus leaving the editor.
+  onClose?: (byBlur?: boolean) => void;
 };
+
+// Saves started by the editors of one panel, so an action such as archiving
+// can wait for them. Each editor keeps its latest save until it is stored;
+// a failed one stays (resolved to false) until the editor is reset.
+export type PendingSaves = Map<object, Promise<boolean>>;
+export const PendingSavesContext = createContext<PendingSaves | null>(null);
+
+// Resolves true once every pending save, including ones started meanwhile,
+// is stored; false as soon as one has failed.
+export async function settleSaves(pending: PendingSaves) {
+  while (pending.size > 0) {
+    const results = await Promise.all(pending.values());
+    if (!results.every(Boolean)) return false;
+  }
+  return true;
+}
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -58,19 +77,18 @@ const same = (a: unknown, b: unknown) =>
 function useSave({ column, item, boardId, onClose }: EditorProps) {
   const client = useQueryClient();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setMessage] = useState('');
   // A ref, not state, so a blur right after Enter cannot send twice.
   const busy = useRef(false);
-  async function save(value: unknown) {
-    if (busy.current) return;
-    if (same(value, item.values[column.id])) {
-      setError('');
-      onClose?.();
-      return;
-    }
-    busy.current = true;
-    setSaving(true);
-    setError('');
+  const pending = useContext(PendingSavesContext);
+  const [key] = useState(() => ({}));
+  useEffect(() => () => void pending?.delete(key), [pending, key]);
+  // Clearing the message also forgets a failed save the user reset.
+  const setError = (message: string) => {
+    if (!message && !busy.current) pending?.delete(key);
+    setMessage(message);
+  };
+  async function write(value: unknown, byBlur: boolean) {
     try {
       await patchJson(
         itemPath(item.id) + '/columns/' + encodeURIComponent(column.id),
@@ -78,9 +96,11 @@ function useSave({ column, item, boardId, onClose }: EditorProps) {
         storedColumnValueSchema,
       );
       await refreshItem(client, boardId, item);
-      onClose?.();
+      pending?.delete(key);
+      onClose?.(byBlur);
+      return true;
     } catch (e) {
-      setError(
+      setMessage(
         describe(
           e,
           'No se pudo guardar «' +
@@ -88,10 +108,25 @@ function useSave({ column, item, boardId, onClose }: EditorProps) {
             '». Revise el valor e inténtelo de nuevo.',
         ),
       );
+      return false;
     } finally {
       busy.current = false;
       setSaving(false);
     }
+  }
+  function save(value: unknown, byBlur = false) {
+    if (busy.current) return;
+    if (same(value, item.values[column.id])) {
+      setError('');
+      onClose?.(byBlur);
+      return;
+    }
+    busy.current = true;
+    setSaving(true);
+    setMessage('');
+    const result = write(value, byBlur);
+    pending?.set(key, result);
+    return result;
   }
   return { save, saving, error, setError, busy };
 }
@@ -121,10 +156,10 @@ function useDraft(
   const [draft, setDraft] = useState(original);
   const state = useSave(props);
   const closing = useRef(false);
-  const commit = () => {
+  const commit = (byBlur = false) => {
     const result = toValue(draft);
     if ('invalid' in result) state.setError(result.invalid);
-    else void state.save(result.value);
+    else void state.save(result.value, byBlur);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -151,7 +186,7 @@ function useDraft(
     // Moving to the editor's own buttons (e.g. "Borrar fecha") is not a commit.
     const next = e.relatedTarget as Node | null;
     if (next && e.currentTarget.closest('.editor')?.contains(next)) return;
-    commit();
+    commit(true);
   };
   const field = {
     'aria-label': fieldLabel(props.column, props.item),
@@ -162,7 +197,7 @@ function useDraft(
     onKeyDown,
     onBlur,
   };
-  return { ...state, draft, field };
+  return { ...state, draft, setDraft, field };
 }
 
 const textValue = (draft: string) => ({ value: draft.trim() ? draft : null });
@@ -222,7 +257,7 @@ function NumberEditor(props: EditorProps) {
 function DateEditor(props: EditorProps) {
   const original =
     valueOf('date', props.item.values[props.column.id])?.date ?? '';
-  const { field, draft, saving, error, save } = useDraft(
+  const { field, draft, setDraft, saving, error, save } = useDraft(
     props,
     original,
     (date) => ({ value: date ? { date } : null }),
@@ -237,7 +272,11 @@ function DateEditor(props: EditorProps) {
           disabled={saving}
           // Keeps focus in the input, so its blur does not close the editor first.
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => void save(null)}
+          onClick={() => {
+            // Drops a typed date too, so the next blur does not save it.
+            setDraft('');
+            void save(null);
+          }}
         >
           Borrar fecha
         </button>
@@ -273,7 +312,7 @@ function StatusEditor(props: EditorProps) {
           }
         }}
         onBlur={() => {
-          if (onClose && !busy.current && !error) onClose();
+          if (onClose && !busy.current && !error) onClose(true);
         }}
       >
         <option value="">Sin estado</option>
@@ -311,6 +350,11 @@ function Checklist({
   const dirty = !same([...draft].sort(), [...selected].sort());
   // Options order keeps the stored value stable regardless of click order.
   const commit = () => {
+    if (!dirty) {
+      setError('');
+      onClose?.();
+      return;
+    }
     const ids = options.filter((o) => draft.includes(o.id)).map((o) => o.id);
     void save(ids.length ? toValue(ids) : null);
   };
@@ -448,6 +492,7 @@ export function EditableCell(props: Omit<EditorProps, 'onClose'>) {
   const { column, item, people } = props;
   const [editing, setEditing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
   useEffect(() => {
     if (!editing && restoreFocus.current) {
@@ -461,13 +506,18 @@ export function EditableCell(props: Omit<EditorProps, 'onClose'>) {
   if (column.type === 'files') return value;
   if (editing)
     return (
-      <ColumnEditor
-        {...props}
-        onClose={() => {
-          restoreFocus.current = true;
-          setEditing(false);
-        }}
-      />
+      <div ref={box}>
+        <ColumnEditor
+          {...props}
+          onClose={(byBlur) => {
+            // Only a close from inside the editor (Escape, Enter, Guardar)
+            // returns focus; focus that already moved on stays there.
+            restoreFocus.current =
+              !byBlur && !!box.current?.contains(document.activeElement);
+            setEditing(false);
+          }}
+        />
+      </div>
     );
   return (
     <button

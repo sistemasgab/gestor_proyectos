@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { open, setupScreens } from './support';
 import {
   at,
@@ -296,4 +297,52 @@ it.each([
   const cells = within(await row());
   cells.getByRole('link', { name: 'Tarea 1' });
   expect(cells.queryAllByRole('button')).toEqual([]);
+});
+
+it('closes an unchanged checklist without a request', async () => {
+  // Stored in the reverse of the options order.
+  const { patches } = taskHandlers({
+    values: { [ids.dropdown]: { optionIds: ['urgent', 'high'] } },
+  });
+  open('/boards/' + ids.board);
+  await edit('Prioridad');
+  const group = await screen.findByRole('group', { name: of('Prioridad') });
+  fireEvent.click(within(group).getByRole('button', { name: 'Guardar' }));
+  await within(await row()).findByRole('button', {
+    name: 'Editar ' + of('Prioridad'),
+  });
+  expect(screen.queryByRole('group', { name: of('Prioridad') })).toBeNull();
+  expect(patches).toEqual([]);
+});
+
+it('returns focus to the cell after Escape', async () => {
+  taskHandlers();
+  open('/boards/' + ids.board);
+  await edit('Referencia');
+  const input = await screen.findByLabelText(of('Referencia'));
+  expect(document.activeElement).toBe(input);
+  fireEvent.keyDown(input, { key: 'Escape' });
+  const button = await within(await row()).findByRole('button', {
+    name: 'Editar ' + of('Referencia'),
+  });
+  await waitFor(() => expect(document.activeElement).toBe(button));
+});
+
+it('lets Tab move past an unchanged inline editor', async () => {
+  const { patches } = taskHandlers();
+  open('/boards/' + ids.board);
+  await edit('Referencia');
+  const input = await screen.findByLabelText(of('Referencia'));
+  expect(document.activeElement).toBe(input);
+  await userEvent.tab();
+  const next = within(await row()).getByRole('button', {
+    name: 'Editar ' + of('Notas'),
+  });
+  await within(await row()).findByRole('button', {
+    name: 'Editar ' + of('Referencia'),
+  });
+  // Give a pending focus restore the chance to run.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(document.activeElement).toBe(next);
+  expect(patches).toEqual([]);
 });
