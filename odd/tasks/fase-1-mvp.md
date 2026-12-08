@@ -134,4 +134,4 @@ A user can run the reference board end to end in the local environment: groups, 
 
 ## Next step
 
-PR #8 (notification email off) merged into this branch; T7 on `feat/fase-1-t7-files` awaits human approval; T7b (idempotent creates) on `feat/fase-1-idempotent-creates`, stacked on T7; then T8 (web navigation + board table). Open follow-ups: confirm-race `count === 0` branch untested (only reachable when two serializable transactions both pass `pending()`); orphaned/pending file cleanup (PLAN pendiente #8), R2 CORS for hosted origins, listing work budget (statement timeout, max columns per board).
+T9 on `feat/fase-1-t9-cell-editors` (PR pending human approval; manual checks: Mailpit link opens the item, panel and editors in a real browser at phone width). Then T10 (filters, grouping, drag-and-drop reorder). Open follow-ups: global sweep of expired idempotency keys, share `wire()` with `send`, orphaned/pending file cleanup (PLAN pendiente #8), R2 CORS for hosted origins, listing work budget (statement timeout, max columns per board), archive confirmation and restore in the web, value writes check `item.write` instead of `value.write`.
