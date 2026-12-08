@@ -1,7 +1,13 @@
 import { createAuthClient } from 'better-auth/react';
 import { adminClient, emailOTPClient } from 'better-auth/client/plugins';
 import { queryOptions } from '@tanstack/react-query';
-import { resetLinkResponseSchema } from '@gab/shared';
+import { useRef } from 'react';
+import type { z } from 'zod';
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  paginatedResponseSchema,
+  resetLinkResponseSchema,
+} from '@gab/shared';
 export const auth = createAuthClient({
   plugins: [adminClient(), emailOTPClient()],
   fetchOptions: { credentials: 'include' },
@@ -44,11 +50,13 @@ export const session = queryOptions({
   },
   retry: false,
 });
-export async function issueLink(id: string) {
-  const res = await fetch(
-    '/v1/admin/users/' + encodeURIComponent(id) + '/reset-link',
-    { method: 'POST', credentials: 'include', cache: 'no-store' },
-  );
+// Every /v1 request goes through here: cookies, session expiry, error codes.
+async function v1<T extends z.ZodType>(
+  path: string,
+  schema: T,
+  init: RequestInit = {},
+): Promise<z.output<T>> {
+  const res = await fetch(path, { ...init, credentials: 'include' });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw requestFailure(
@@ -56,7 +64,80 @@ export async function issueLink(id: string) {
       typeof body?.code === 'string' ? body.code : undefined,
     );
   }
-  return resetLinkResponseSchema.parse(await res.json());
+  return schema.parse(await res.json());
+}
+export function issueLink(id: string) {
+  return v1(
+    '/v1/admin/users/' + encodeURIComponent(id) + '/reset-link',
+    resetLinkResponseSchema,
+    { method: 'POST', cache: 'no-store' },
+  );
+}
+export function getJson<T extends z.ZodType>(
+  path: string,
+  schema: T,
+  query: Record<string, string | null | undefined> = {},
+) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query))
+    if (value != null) params.set(key, value);
+  const search = params.size ? '?' + params.toString() : '';
+  return v1(path + search, schema);
+}
+export function postJson<T extends z.ZodType>(
+  path: string,
+  body: unknown,
+  schema: T,
+  { idempotencyKey }: { idempotencyKey?: string } = {},
+) {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (idempotencyKey) headers[IDEMPOTENCY_KEY_HEADER] = idempotencyKey;
+  return v1(path, schema, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+// Bounded so a misbehaving cursor cannot loop forever.
+export const MAX_LIST_PAGES = 10;
+export async function getAllPages<T extends z.ZodType>(
+  path: string,
+  item: T,
+  query: Record<string, string> = {},
+) {
+  const schema = paginatedResponseSchema(item);
+  const items: z.output<T>[] = [];
+  let cursor: string | null = null;
+  for (let n = 0; n < MAX_LIST_PAGES; n++) {
+    const page: z.output<typeof schema> = await getJson(path, schema, {
+      ...query,
+      limit: '100',
+      cursor,
+    });
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (!cursor) break;
+  }
+  return items;
+}
+// One key per user action: a retry of the same payload after a failure reuses
+// it, so the API replays instead of creating twice; success or a different
+// payload starts a new action.
+export function useIdempotentAction() {
+  const pending = useRef<{ key: string; payload: string } | null>(null);
+  return async function run<R>(
+    payload: unknown,
+    action: (idempotencyKey: string) => Promise<R>,
+  ) {
+    const serialized = JSON.stringify(payload);
+    if (pending.current?.payload !== serialized)
+      pending.current = { key: crypto.randomUUID(), payload: serialized };
+    const result = await action(pending.current.key);
+    pending.current = null;
+    return result;
+  };
 }
 export function describe(error: unknown, fallback: string) {
   return error instanceof Failure && error.status === 429

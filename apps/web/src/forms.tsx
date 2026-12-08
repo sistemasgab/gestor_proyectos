@@ -6,7 +6,10 @@ import { emailSchema, MIN_PASSWORD_LENGTH, passwordSchema } from '@gab/shared';
 import { Input } from './components/ui/input';
 import { auth, describe, Failure, unwrap } from './api';
 
+const title = z.string().trim().min(1).max(255);
 export const fields = {
+  taskName: { label: 'Nueva tarea', schema: title, maxLength: 255 },
+  groupName: { label: 'Nuevo grupo', schema: title, maxLength: 255 },
   name: {
     label: 'Nombre',
     schema: z.string().trim().min(1),
@@ -73,10 +76,12 @@ export function Form<K extends Key>({
   keys,
   submit,
   onSubmit,
+  clearOnSuccess = false,
 }: {
   keys: K[];
   submit: string;
   onSubmit: (values: Record<K, string>) => Promise<void>;
+  clearOnSuccess?: boolean;
 }) {
   const id = useId();
   const schema = z
@@ -87,6 +92,7 @@ export function Form<K extends Key>({
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<Record<string, string>>({ resolver: zodResolver(schema) });
   const [error, setError] = useState('');
@@ -97,6 +103,7 @@ export function Form<K extends Key>({
         setError('');
         try {
           await onSubmit(values as Record<K, string>);
+          if (clearOnSuccess) reset();
         } catch (e) {
           setError(
             e instanceof UserMessage
@@ -132,6 +139,10 @@ export function Form<K extends Key>({
               {...props}
               {...register(key)}
               required
+              // Read-only rather than disabled keeps focus and the value
+              // announced while a submit is in flight, and prevents typing
+              // that a reset on success would discard.
+              readOnly={isSubmitting}
               id={id + key}
               aria-invalid={!!errors[key]}
               aria-describedby={msg ? id + key + '-help' : undefined}

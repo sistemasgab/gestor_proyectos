@@ -138,6 +138,7 @@ describe('HTTP contracts', () => {
       '/v1/boards/{boardId}/items',
       '/v1/boards/{boardId}/members',
       '/v1/boards/{boardId}/members/{userId}',
+      '/v1/boards/{boardId}/people',
       '/v1/columns/{columnId}',
       '/v1/comments/{commentId}',
       '/v1/comments/{commentId}/files',

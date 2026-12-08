@@ -1,61 +1,20 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import { createMemoryHistory } from '@tanstack/react-router';
 import { http, HttpResponse } from 'msw';
-import { setupServer } from 'msw/node';
-let createApp: typeof import('../src/router').createApp;
+import {
+  click,
+  createApp,
+  fill,
+  open,
+  server,
+  session,
+  setupScreens,
+  user,
+} from './support';
 
-const user = {
-  id: 'alice',
-  name: 'Alicia',
-  email: 'alice@example.org',
-  role: 'member',
-  emailVerified: false,
-};
-const session = (role = 'member') =>
-  http.get('*/api/auth/get-session', () =>
-    HttpResponse.json({ session: { id: 'active' }, user: { ...user, role } }),
-  );
-const server = setupServer();
-beforeAll(async () => {
-  server.listen();
-  ({ createApp } = await import('../src/router'));
-  window.scrollTo = vi.fn();
-  // jsdom does not implement the native dialog top layer.
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-  };
-});
-afterEach(() => {
-  cleanup();
-  server.resetHandlers();
-  vi.restoreAllMocks();
-});
-afterAll(() => server.close());
-function open(path: string) {
-  const app = createApp(createMemoryHistory({ initialEntries: [path] }));
-  render(
-    <QueryClientProvider client={app.client}>
-      <RouterProvider router={app.router} />
-    </QueryClientProvider>,
-  );
-  return app;
-}
-const fill = async (label: string, value: string) =>
-  fireEvent.change(await screen.findByLabelText(label), { target: { value } });
-const click = async (name: string) =>
-  fireEvent.click(await screen.findByRole('button', { name }));
+setupScreens();
 const signin = async () => {
   await fill('Correo electrónico', user.email);
   await fill('Contraseña', 'some-password');
