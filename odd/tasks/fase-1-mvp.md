@@ -132,6 +132,8 @@ A user can run the reference board end to end in the local environment: groups, 
 
 - 2026-12-08: T9c (inline). `server.ts` passes `notificationEmails: true`; the `createApp` default stays false (existing default test unchanged) and its doc comment now says callers opt in. No meaningful RED: `server.ts` has no test harness; checked by typecheck, the API suite and a manual Mailpit check (pending, see PR). This supersedes the 2026-12-07 "email off until T9" decision.
 
+- 2026-12-08: T9 manual run (Playwright on headless Chromium, desktop 1440 px and phone 390 px, real API + web with seeded demo data): home, board, inline status editor and deep-linked panel render; Escape closes the panel back to the board; no page-level horizontal scroll; only console error is a pre-existing `/favicon.ico` 404. Fixed: the panel's "Cerrar" wrapped onto two lines on phones (`.sheet-head button` no-wrap, title may wrap). Mailpit link check still manual.
+
 ## Next step
 
 T9 on `feat/fase-1-t9-cell-editors` (PR pending human approval; manual checks: Mailpit link opens the item, panel and editors in a real browser at phone width). Then T10 (filters, grouping, drag-and-drop reorder). Open follow-ups: global sweep of expired idempotency keys, share `wire()` with `send`, orphaned/pending file cleanup (PLAN pendiente #8), R2 CORS for hosted origins, listing work budget (statement timeout, max columns per board), archive confirmation and restore in the web, value writes check `item.write` instead of `value.write`.
