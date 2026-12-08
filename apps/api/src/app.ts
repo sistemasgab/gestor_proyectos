@@ -40,8 +40,8 @@ interface Dependencies {
   logger: Logger;
   resolveSession: SessionResolver;
   /**
-   * Off until the web serves the item page the email links to (Phase 1 T9);
-   * in-app notifications are created either way.
+   * Sends notification emails linking to the web item page. Off by default so
+   * callers opt in (the server does); in-app notifications are created either way.
    */
   notificationEmails?: boolean;
   reportError?: (error: unknown) => void;
