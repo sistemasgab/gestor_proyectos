@@ -160,9 +160,8 @@ export function Board({ boardId }: { boardId: string }) {
     );
   if (!detail.data || !groups.data || !columns.data || !people.data)
     return <Loading />;
-  // Archived boards are read-only even for owners. The detail does not expose
-  // the workspace's archive state; the API still refuses those writes.
-  const archived = Boolean(detail.data.archivedAt);
+  // Archived boards (or boards in an archived workspace) are read-only, even for owners.
+  const archived = detail.data.archived;
   const can = new Set(archived ? [] : detail.data.capabilities);
   return (
     <div className="board">

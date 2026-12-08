@@ -322,3 +322,25 @@ it('hands off ownership of an archived board without unarchiving it', async () =
     (await db.board.findUniqueOrThrow({ where: { id: board.id } })).archivedAt,
   ).not.toBeNull();
 });
+
+it('reports the effective archive state of a board in its detail', async () => {
+  const { workspace, board } = await ownedBoardFixture();
+  const owner = await cookie(email);
+  const read = async () =>
+    (
+      await ctx.http
+        .get('/v1/boards/' + board.id)
+        .set('Cookie', owner)
+        .expect(200)
+    ).body;
+  expect(await read()).toMatchObject({ archived: false, archivedAt: null });
+  await db.workspace.update({
+    where: { id: workspace.id },
+    data: { archivedAt: new Date() },
+  });
+  expect(await read()).toMatchObject({
+    role: 'owner',
+    archived: true,
+    archivedAt: null,
+  });
+});

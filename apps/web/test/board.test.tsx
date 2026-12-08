@@ -51,12 +51,17 @@ const editor = [
   'comment.write',
   'file.write',
 ];
-const detail = (capabilities = editor, archivedAt: string | null = null) => ({
+const detail = (
+  capabilities = editor,
+  archivedAt: string | null = null,
+  archived = archivedAt !== null,
+) => ({
   ...board(ids.board, 'Departamento de sistemas'),
   description: 'Solicitudes internas',
   role: capabilities.length > 1 ? 'editor' : 'viewer',
   capabilities,
   archivedAt,
+  archived,
 });
 const positioned = (id: string, position: string) => ({
   id,
@@ -113,6 +118,7 @@ type PageOf<T> = (groupId: string, cursor: string | null) => T;
 function boardHandlers({
   capabilities = editor,
   archivedAt = null as string | null,
+  archived = undefined as boolean | undefined,
   groups = [group(ids.todo, 'Pendientes')],
   items = (() => []) as PageOf<ReturnType<typeof item>[]>,
   next = (() => null) as PageOf<string | null>,
@@ -121,7 +127,9 @@ function boardHandlers({
   server.use(
     session(),
     http.get('*/v1/boards/:boardId', () =>
-      HttpResponse.json(detail(capabilities, archivedAt)),
+      HttpResponse.json(
+        detail(capabilities, archivedAt, archived ?? archivedAt !== null),
+      ),
     ),
     http.get('*/v1/boards/:boardId/groups', () => page(groups)),
     http.get('*/v1/boards/:boardId/columns', () => page(columns)),
@@ -359,6 +367,20 @@ it('keeps a read-only view of an archived board for its owner', async () => {
   boardHandlers({
     capabilities: [...editor, 'board.archive', 'board.members.manage'],
     archivedAt: at,
+  });
+  open('/boards/' + ids.board);
+  await within(await region('Pendientes')).findByText(
+    'Este grupo no tiene tareas.',
+  );
+  screen.getByText('Este tablero está archivado; solo puede consultarlo.');
+  expect(screen.queryByLabelText('Nueva tarea')).toBeNull();
+  expect(screen.queryByLabelText('Nuevo grupo')).toBeNull();
+});
+
+it('keeps a board read-only when its workspace is archived', async () => {
+  boardHandlers({
+    capabilities: [...editor, 'board.archive', 'board.members.manage'],
+    archived: true,
   });
   open('/boards/' + ids.board);
   await within(await region('Pendientes')).findByText(
