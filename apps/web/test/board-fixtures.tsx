@@ -126,6 +126,8 @@ export function boardHandlers({
   items = (() => []) as PageOf<ReturnType<typeof item>[]>,
   next = (() => null) as PageOf<string | null>,
   roster = people,
+  // Status to answer an items request with instead of a page (e.g. 400).
+  fail = (() => null) as (query: URLSearchParams) => number | null,
 } = {}) {
   const requests: string[] = [];
   server.use(
@@ -141,6 +143,9 @@ export function boardHandlers({
     http.get('*/v1/boards/:boardId/items', ({ request }) => {
       requests.push(request.url);
       const query = new URL(request.url).searchParams;
+      const status = fail(query);
+      if (status)
+        return HttpResponse.json({ code: 'VALIDATION_ERROR' }, { status });
       const groupId = query.get('groupId')!;
       const cursor = query.get('cursor');
       return page(items(groupId, cursor), next(groupId, cursor));
@@ -166,12 +171,13 @@ export function taskHandlers({
 } = {}) {
   const state = {
     name: 'Tarea 1',
+    groupId: ids.todo,
     values: { ...values },
     archivedAt: itemArchivedAt,
     fail: null as Fail,
   };
   const current = () => ({
-    ...item(1, state.name, ids.todo, { ...state.values }),
+    ...item(1, state.name, state.groupId, { ...state.values }),
     boardId,
     archivedAt: state.archivedAt,
   });
@@ -179,7 +185,7 @@ export function taskHandlers({
   boardHandlers({
     ...options,
     items: (groupId) =>
-      groupId === ids.todo && !state.archivedAt ? [current()] : [],
+      groupId === state.groupId && !state.archivedAt ? [current()] : [],
   });
   const record = async (request: Request) => {
     const body = (await request.json()) as Record<string, unknown>;
@@ -222,6 +228,7 @@ export function taskHandlers({
       const failed = failure();
       if (failed) return failed;
       if (typeof body.name === 'string') state.name = body.name;
+      if (typeof body.groupId === 'string') state.groupId = body.groupId;
       if (body.archived === true) state.archivedAt = at;
       const { values: _, ...updated } = current();
       void _;
@@ -229,4 +236,89 @@ export function taskHandlers({
     }),
   );
   return { patches, state };
+}
+
+type Row = ReturnType<typeof item>;
+// A board whose groups and items follow the moves the web sends: PATCH
+// bodies are recorded, `fail` answers them with an error instead, and
+// `gate` (when set) holds their responses until it resolves.
+export function moveHandlers({
+  groups: initialGroups = [
+    group(ids.todo, 'Pendientes'),
+    group(ids.done, 'Hecho', 'b'),
+  ],
+  rows = {
+    [ids.todo]: [item(1, 'Tarea 1'), item(2, 'Tarea 2'), item(3, 'Tarea 3')],
+  } as Record<string, Row[]>,
+  ...options
+}: Parameters<typeof boardHandlers>[0] & {
+  rows?: Record<string, Row[]>;
+} = {}) {
+  const state = {
+    groups: [...initialGroups],
+    rows: Object.fromEntries(
+      Object.entries(rows).map(([groupId, list]) => [groupId, [...list]]),
+    ),
+    fail: null as Fail,
+    gate: null as Promise<void> | null,
+  };
+  const patches: { path: string; body: Record<string, unknown> }[] = [];
+  const requests = boardHandlers({
+    ...options,
+    items: (groupId) => state.rows[groupId] ?? [],
+  });
+  // Mirrors the API's single-anchor placement; no anchor appends.
+  function place<T extends { id: string }>(list: T[], row: T, body: unknown) {
+    const { afterId, beforeId } =
+      (body as { afterId?: string | null; beforeId?: string } | undefined) ??
+      {};
+    const at =
+      afterId === null
+        ? 0
+        : afterId
+          ? list.findIndex((r) => r.id === afterId) + 1
+          : beforeId
+            ? list.findIndex((r) => r.id === beforeId)
+            : list.length;
+    list.splice(at, 0, row);
+  }
+  server.use(
+    http.get('*/v1/boards/:boardId/groups', () => page(state.groups)),
+    http.patch('*/v1/items/:itemId', async ({ request, params }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      patches.push({ path: new URL(request.url).pathname, body });
+      await state.gate;
+      if (state.fail)
+        return HttpResponse.json(
+          { code: state.fail.code },
+          { status: state.fail.status },
+        );
+      const from = Object.keys(state.rows).find((g) =>
+        state.rows[g]!.some((r) => r.id === params.itemId),
+      )!;
+      const row = state.rows[from]!.find((r) => r.id === params.itemId)!;
+      state.rows[from] = state.rows[from]!.filter((r) => r !== row);
+      const to = (body.groupId as string | undefined) ?? from;
+      const moved = { ...row, groupId: to };
+      place((state.rows[to] ??= []), moved, body.placement);
+      const { values: _, ...updated } = moved;
+      void _;
+      return HttpResponse.json(updated);
+    }),
+    http.patch('*/v1/groups/:groupId', async ({ request, params }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      patches.push({ path: new URL(request.url).pathname, body });
+      await state.gate;
+      if (state.fail)
+        return HttpResponse.json(
+          { code: state.fail.code },
+          { status: state.fail.status },
+        );
+      const moved = state.groups.find((g) => g.id === params.groupId)!;
+      state.groups = state.groups.filter((g) => g !== moved);
+      place(state.groups, moved, body.placement);
+      return HttpResponse.json(moved);
+    }),
+  );
+  return { patches, state, requests };
 }

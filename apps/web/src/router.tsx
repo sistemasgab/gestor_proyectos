@@ -14,6 +14,7 @@ import { auth, Failure, session, unwrap } from './api';
 import { Login, Forgot, Reset, Home, EmailFlow, safeRedirect } from './account';
 import { Users } from './admin';
 import { Board } from './boards';
+import { validateBoardSearch } from './filters';
 import { ItemPanel } from './item-panel';
 import { reportError } from './telemetry';
 import { Form } from './forms';
@@ -117,9 +118,12 @@ const reset = createRoute({
 const board = createRoute({
   getParentRoute: () => secured,
   path: 'boards/$boardId',
+  // Search and filters live in the URL; the item route inherits them.
+  validateSearch: validateBoardSearch,
   component: function BoardPage() {
     const { boardId } = board.useParams();
-    return <Board key={boardId} boardId={boardId} />;
+    const search = board.useSearch();
+    return <Board key={boardId} boardId={boardId} search={search} />;
   },
 });
 // The board is a layout: its index shows only the board, and an item route
@@ -133,7 +137,15 @@ const item = createRoute({
   path: 'items/$itemId',
   component: function ItemPage() {
     const { boardId, itemId } = item.useParams();
-    return <ItemPanel key={itemId} boardId={boardId} itemId={itemId} />;
+    const search = item.useSearch();
+    return (
+      <ItemPanel
+        key={itemId}
+        boardId={boardId}
+        itemId={itemId}
+        search={search}
+      />
+    );
   },
 });
 const tree = root.addChildren([
