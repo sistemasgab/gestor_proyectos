@@ -66,6 +66,10 @@ A user can run the reference board end to end in the local environment: groups, 
   - [x] T10b Web: dnd-kit reorder of items within a group, moves between groups, and group reorder (`item.write` / `group.write`, not archived), single-anchor placement (`afterId` or `beforeId`) so filtered or partially loaded lists never send non-adjacent neighbors; keyboard sensor and an accessible "Mover" fallback; invalidate source and target groups. Route: delegated direct. Check: RTL + MSW (keyboard).
   - Delivery: one PR for T10, two work-unit commits.
 - [ ] T11 Web: comments, files and notifications bell. Check: RTL + MSW.
+  - [x] T11a Item comments, permissions and pagination. RED 11 failures; GREEN focused 19/19, web 135/135; typecheck, lint and build passed. Manual browser check pending.
+  - [ ] T11b Item, column and comment files with signed transfers.
+  - [ ] T11c Authenticated notification bell and read state.
+  - Route: delegated direct for each slice (multi-file behavior and tests). Forecast 900–1,400 authored lines across the three work units. Existing stacked-to-main delivery; local only.
 - [ ] T12 Reference board seed ("Departamento de sistemas") + Playwright E2E of the main flow + recorded manual pass. Check: Playwright locally.
 
 ## Progress
@@ -148,4 +152,4 @@ A user can run the reference board end to end in the local environment: groups, 
 
 ## Next step
 
-T9 on `feat/fase-1-t9-cell-editors` (PR pending human approval; manual checks: Mailpit link opens the item, panel and editors in a real browser at phone width). Then T10 (filters, grouping, drag-and-drop reorder). Open follow-ups: global sweep of expired idempotency keys, share `wire()` with `send`, orphaned/pending file cleanup (PLAN pendiente #8), R2 CORS for hosted origins, listing work budget (statement timeout, max columns per board), archive confirmation and restore in the web, value writes check `item.write` instead of `value.write`.
+Next: T11b files, then T11c notifications. T11a implemented locally from T10 commit 686a129. Open follow-ups: global sweep of expired idempotency keys, share `wire()` with `send`, orphaned/pending file cleanup (PLAN pendiente #8), R2 CORS for hosted origins, listing work budget (statement timeout, max columns per board), archive confirmation and restore in the web, value writes check `item.write` instead of `value.write`.

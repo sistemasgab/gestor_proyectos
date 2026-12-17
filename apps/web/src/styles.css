@@ -457,3 +457,33 @@ dialog.sheet {
     border-width: 0;
   }
 }
+
+.comments {
+  margin-top: 1.5rem;
+}
+.comments ol {
+  list-style: none;
+  padding: 0;
+}
+.comments li {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+.comment-meta {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-form {
+  margin-top: 1rem;
+}
+.comment-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+.comments .actions {
+  flex-wrap: wrap;
+}

@@ -202,6 +202,7 @@ export function taskHandlers({
         : HttpResponse.json({ code: 'NOT_FOUND' }, { status: 404 }),
     ),
     http.get('*/v1/items/:itemId/activity', () => page([])),
+    http.get('*/v1/items/:itemId/comments', () => page([])),
     http.patch(
       '*/v1/items/:itemId/columns/:columnId',
       async ({ request, params }) => {

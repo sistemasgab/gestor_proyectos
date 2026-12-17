@@ -118,6 +118,9 @@ export async function patchJson<T extends z.ZodType>(
   if (res.status === 204 || !schema) return undefined;
   return schema.parse(await res.json());
 }
+export async function deleteJson(path: string) {
+  await send(path, { method: 'DELETE' });
+}
 // Bounded so a misbehaving cursor cannot loop forever.
 export const MAX_LIST_PAGES = 10;
 export async function getAllPages<T extends z.ZodType>(

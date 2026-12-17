@@ -32,6 +32,7 @@ import {
   type PendingSaves,
 } from './editors';
 import { Form, UserMessage } from './forms';
+import { Comments } from './comments';
 import type { BoardSearch } from './filters';
 import { groupItemsKey, itemKey, itemPath } from './keys';
 
@@ -131,6 +132,12 @@ export function ItemPanel({
             !detail.data.archived &&
             detail.data.capabilities.includes('item.write')
           }
+          commentsWritable={
+            !detail.data.archived &&
+            !item.data.archivedAt &&
+            detail.data.capabilities.includes('comment.write')
+          }
+          moderator={detail.data.capabilities.includes('board.members.manage')}
           close={close}
         />
       )}
@@ -145,6 +152,8 @@ function ItemDetails({
   columns,
   people,
   editable,
+  commentsWritable,
+  moderator,
   close,
 }: {
   boardId: string;
@@ -153,6 +162,8 @@ function ItemDetails({
   columns: Column[];
   people: ReadonlyMap<string, string>;
   editable: boolean;
+  commentsWritable: boolean;
+  moderator: boolean;
   close: () => void;
 }) {
   const client = useQueryClient();
@@ -222,6 +233,13 @@ function ItemDetails({
         ))}
       </dl>
       {canEdit && <ArchiveItem boardId={boardId} item={item} close={close} />}
+      <Comments
+        key={item.id}
+        itemId={item.id}
+        people={people}
+        writable={commentsWritable}
+        moderator={moderator}
+      />
       <Activity itemId={item.id} columns={columns} people={people} />
     </PendingSavesContext.Provider>
   );
