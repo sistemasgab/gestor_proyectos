@@ -100,13 +100,25 @@ export function paletteColor(id: string) {
   for (const char of id) sum += char.charCodeAt(0);
   return PALETTE[sum % PALETTE.length]!;
 }
-const initials = (name: string) =>
+export const initials = (name: string) =>
   name
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join('');
+// A person's avatar beside their name. The initials are drawn by CSS from
+// `data-initials`, so the text around it reads as the name alone.
+export function Avatar({ id, name }: { id: string; name?: string }) {
+  return (
+    <span
+      className="person-avatar"
+      aria-hidden="true"
+      data-initials={name ? initials(name) : '?'}
+      style={name ? fillStyle(paletteColor(id)) : undefined}
+    />
+  );
+}
 // Avatars a table cell shows before summarizing the rest as "+n".
 const MAX_AVATARS = 4;
 

@@ -21,8 +21,9 @@ import {
   useIdempotentAction,
 } from './api';
 import { LoadError, Loading } from './boards';
-import { UNKNOWN_PERSON } from './cells';
+import { Avatar, UNKNOWN_PERSON } from './cells';
 import { Files } from './files';
+import { PencilIcon, TrashIcon } from './icons';
 import { itemKey, itemPath } from './keys';
 
 type Comment = z.output<typeof commentSchema>;
@@ -30,6 +31,21 @@ const dateFormat = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
+
+const commentsKey = (itemId: string) => [...itemKey(itemId), 'comments'];
+// The item's comment feed. The panel reads the same cache entry to count the
+// comments on their tab, so both share one request.
+export function useCommentFeed(itemId: string) {
+  return useInfiniteQuery({
+    queryKey: commentsKey(itemId),
+    queryFn: ({ pageParam }) =>
+      getJson(itemPath(itemId) + '/comments', commentPageSchema, {
+        cursor: pageParam,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
 
 export function Comments({
   itemId,
@@ -45,19 +61,10 @@ export function Comments({
   filesWritable: boolean;
   moderator: boolean;
 }) {
-  const heading = useId();
   const client = useQueryClient();
   const viewer = useQuery(session);
-  const key = [...itemKey(itemId), 'comments'];
-  const feed = useInfiniteQuery({
-    queryKey: key,
-    queryFn: ({ pageParam }) =>
-      getJson(itemPath(itemId) + '/comments', commentPageSchema, {
-        cursor: pageParam,
-      }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextCursor,
-  });
+  const key = commentsKey(itemId);
+  const feed = useCommentFeed(itemId);
   async function refresh() {
     await Promise.all([
       client.invalidateQueries({ queryKey: key }),
@@ -66,8 +73,25 @@ export function Comments({
   }
   const entries = feed.data?.pages.flatMap((page) => page.items) ?? [];
   return (
-    <section aria-labelledby={heading} className="comments">
-      <h3 id={heading}>Comentarios</h3>
+    <div className="comments">
+      {writable && (
+        <CommentForm
+          key={itemId}
+          label="Nuevo comentario"
+          placeholder="Escriba un comentario…"
+          submit="Publicar comentario"
+          pending="Publicando…"
+          save={async (body, key) => {
+            await postJson(
+              itemPath(itemId) + '/comments',
+              { body },
+              commentSchema,
+              { idempotencyKey: key },
+            );
+            await refresh();
+          }}
+        />
+      )}
       {feed.isPending ? (
         <Loading />
       ) : entries.length ? (
@@ -80,7 +104,7 @@ export function Comments({
                 people.get(comment.authorId) ??
                 (viewer.data?.id === comment.authorId
                   ? viewer.data.name
-                  : UNKNOWN_PERSON)
+                  : undefined)
               }
               editable={writable && viewer.data?.id === comment.authorId}
               removable={
@@ -94,7 +118,7 @@ export function Comments({
           ))}
         </ol>
       ) : (
-        !feed.isError && <p>Aún no hay comentarios.</p>
+        !feed.isError && <p className="empty">Aún no hay comentarios.</p>
       )}
       {feed.isError && (
         <>
@@ -119,29 +143,13 @@ export function Comments({
           {feed.isFetchingNextPage ? 'Cargando…' : 'Cargar más comentarios'}
         </button>
       )}
-      {writable && (
-        <CommentForm
-          key={itemId}
-          label="Nuevo comentario"
-          submit="Publicar comentario"
-          pending="Publicando…"
-          save={async (body, key) => {
-            await postJson(
-              itemPath(itemId) + '/comments',
-              { body },
-              commentSchema,
-              { idempotencyKey: key },
-            );
-            await refresh();
-          }}
-        />
-      )}
-    </section>
+    </div>
   );
 }
 
 function CommentForm({
   label,
+  placeholder,
   submit,
   pending,
   initial = '',
@@ -149,6 +157,7 @@ function CommentForm({
   cancel,
 }: {
   label: string;
+  placeholder?: string;
   submit: string;
   pending: string;
   initial?: string;
@@ -216,6 +225,7 @@ function CommentForm({
         value={body}
         rows={3}
         maxLength={10000}
+        placeholder={placeholder}
         disabled={busy}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
@@ -256,7 +266,8 @@ function CommentRow({
   refresh,
 }: {
   comment: Comment;
-  author: string;
+  // Undefined when the author is not someone the viewer can see.
+  author?: string;
   editable: boolean;
   removable: boolean;
   filesWritable: boolean;
@@ -299,14 +310,44 @@ function CommentRow({
     }
   }
   return (
-    <li>
-      <p className="comment-meta">
-        <strong>{author}</strong> ·{' '}
-        <time dateTime={comment.createdAt}>
-          {dateFormat.format(new Date(comment.createdAt))}
-        </time>
-        {comment.updatedAt !== comment.createdAt && ' · Editado'}
-      </p>
+    <li className="comment">
+      <div className="comment-head">
+        <Avatar id={comment.authorId} name={author} />
+        <strong>{author ?? UNKNOWN_PERSON}</strong>
+        <span className="comment-time">
+          <time dateTime={comment.createdAt}>
+            {dateFormat.format(new Date(comment.createdAt))}
+          </time>
+          {comment.updatedAt !== comment.createdAt && ' · Editado'}
+        </span>
+        {!editing && editable && !confirming && (
+          <button
+            type="button"
+            className="icon-button"
+            title="Editar comentario"
+            ref={editButton}
+            onClick={() => setEditing(true)}
+          >
+            <PencilIcon />
+            {/* Named by text, not aria-label: the edit field has this label. */}
+            <span className="sr-only">Editar comentario</span>
+          </button>
+        )}
+        {!editing && removable && !confirming && (
+          <button
+            type="button"
+            className="icon-button danger"
+            title="Eliminar comentario"
+            onClick={() => {
+              setError('');
+              setConfirming(true);
+            }}
+          >
+            <TrashIcon />
+            <span className="sr-only">Eliminar comentario</span>
+          </button>
+        )}
+      </div>
       {editing && editable ? (
         <CommentForm
           label="Editar comentario"
@@ -334,34 +375,9 @@ function CommentRow({
         writable={filesWritable}
         moderator={moderator}
       />
-      {!editing && (
-        <div className="actions">
-          {editable && !confirming && (
-            <button
-              type="button"
-              className="secondary"
-              ref={editButton}
-              onClick={() => setEditing(true)}
-            >
-              Editar comentario
-            </button>
-          )}
-          {removable && !confirming && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setError('');
-                setConfirming(true);
-              }}
-            >
-              Eliminar comentario
-            </button>
-          )}
-        </div>
-      )}
       {confirming && removable && (
         <div
+          className="confirm"
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
@@ -374,7 +390,12 @@ function CommentRow({
             adjuntos. Esta acción no se puede deshacer.
           </p>
           <div className="actions">
-            <button type="button" disabled={busy} onClick={() => void remove()}>
+            <button
+              type="button"
+              className="destructive"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
               {busy ? 'Eliminando…' : 'Confirmar eliminación'}
             </button>
             <button

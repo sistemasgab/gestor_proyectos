@@ -21,6 +21,7 @@ import {
   putSigned,
   session,
 } from './api';
+import { DownloadIcon, FileIcon, PaperclipIcon, TrashIcon } from './icons';
 import { commentFilesKey, itemFilesKey, itemKey, itemPath } from './keys';
 
 type FileRow = z.output<typeof fileSchema>;
@@ -162,7 +163,7 @@ export function Files({
           </button>
         </p>
       ) : shown.length ? (
-        <ul>
+        <ul className="file-list">
           {shown.map((file) => (
             <FileEntry
               key={file.id}
@@ -175,7 +176,7 @@ export function Files({
           ))}
         </ul>
       ) : (
-        emptyText && <p>{emptyText}</p>
+        emptyText && <p className="empty">{emptyText}</p>
       )}
       {uploadable && (
         <Upload
@@ -202,6 +203,7 @@ function Upload({
   refresh: () => Promise<void>;
 }) {
   const id = useId();
+  const hintId = useId();
   const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -250,10 +252,13 @@ function Upload({
   }
   return (
     <div className="file-upload">
-      <label htmlFor={id}>{label}</label>
+      {/* The input comes first so its focus and disabled states can style
+          the label, which is the control people see. */}
       <input
         id={id}
+        className="file-input"
         type="file"
+        aria-describedby={hintId}
         accept={ALLOWED_FILE_MIME_TYPES.join(',')}
         disabled={uploading !== null || full}
         onChange={(e) => {
@@ -263,6 +268,13 @@ function Upload({
           if (file) void upload(file);
         }}
       />
+      <label htmlFor={id} className="file-pick">
+        <PaperclipIcon />
+        {label}
+      </label>
+      <span id={hintId} className="file-hint">
+        máx. {MAX_MB} MB
+      </span>
       {uploading !== null && <p role="status">Subiendo «{uploading}»…</p>}
       {full && <p>Se alcanzó el límite de {MAX_FILES_PER_PARENT} archivos.</p>}
       {error && <p role="alert">{error}</p>}
@@ -318,36 +330,38 @@ function FileEntry({
       await refresh();
     }, 'No se pudo eliminar el archivo. Revise sus permisos y vuelva a intentarlo.');
   return (
-    <li>
+    <li className="file">
+      <FileIcon />
       <span className="file-name">{file.name}</span>{' '}
       <span className="file-size">{formatSize(file.size)}</span>
-      <div className="actions">
+      <button
+        type="button"
+        className="icon-button"
+        disabled={busy}
+        aria-label={'Descargar ' + file.name}
+        title="Descargar"
+        onClick={() => void download()}
+      >
+        <DownloadIcon />
+      </button>
+      {removable && !confirming && (
         <button
           type="button"
-          className="secondary"
+          className="icon-button danger"
           disabled={busy}
-          aria-label={'Descargar ' + file.name}
-          onClick={() => void download()}
+          aria-label={'Eliminar ' + file.name}
+          title="Eliminar"
+          onClick={() => {
+            setError('');
+            setConfirming(true);
+          }}
         >
-          Descargar
+          <TrashIcon />
         </button>
-        {removable && !confirming && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            aria-label={'Eliminar ' + file.name}
-            onClick={() => {
-              setError('');
-              setConfirming(true);
-            }}
-          >
-            Eliminar
-          </button>
-        )}
-      </div>
+      )}
       {removable && confirming && (
         <div
+          className="confirm"
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
@@ -359,7 +373,12 @@ function FileEntry({
             ¿Desea eliminar «{file.name}»? Esta acción no se puede deshacer.
           </p>
           <div className="actions">
-            <button type="button" disabled={busy} onClick={() => void remove()}>
+            <button
+              type="button"
+              className="destructive"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
               {busy ? 'Eliminando…' : 'Confirmar eliminación'}
             </button>
             <button

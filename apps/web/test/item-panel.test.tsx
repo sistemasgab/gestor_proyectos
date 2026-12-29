@@ -2,7 +2,15 @@
 import { expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { click, fill, open, server, setupScreens, user } from './support';
+import {
+  click,
+  fill,
+  open,
+  openTab,
+  server,
+  setupScreens,
+  user,
+} from './support';
 import {
   at,
   carla,
@@ -28,14 +36,76 @@ it('opens a task from a deep link over its board', async () => {
   const dialog = await panel();
   // The board stays rendered under the panel.
   await screen.findByRole('heading', { name: 'Departamento de sistemas' });
-  within(dialog).getByText('Pendientes');
+  // The header locates the task: its board, then its group.
+  within(dialog).getByText('Departamento de sistemas');
+  within(dialog).getByText('Pendientes', { ignore: 'option' });
   const status = (await within(dialog).findByLabelText(
     'Estado de «Tarea 1»',
   )) as HTMLSelectElement;
   expect(status.value).toBe('done');
   within(dialog).getByLabelText('Referencia de «Tarea 1»');
   within(dialog).getByRole('group', { name: 'Responsable de «Tarea 1»' });
-  within(dialog).getByRole('heading', { name: 'Actividad' });
+  within(dialog).getByRole('tab', { name: 'Actividad' });
+});
+
+const tabs = () =>
+  within(screen.getByRole('tablist')).getAllByRole('tab') as HTMLElement[];
+const selected = () =>
+  tabs().map((tab) => tab.getAttribute('aria-selected') === 'true');
+
+it('shows comments, files and activity as tabs, comments first', async () => {
+  taskHandlers();
+  open(taskPath);
+  const dialog = await panel();
+  await within(dialog).findByRole('tablist');
+  expect(tabs().map((tab) => tab.textContent)).toEqual([
+    'Comentarios',
+    'Archivos',
+    'Actividad',
+  ]);
+  expect(selected()).toEqual([true, false, false]);
+  // One panel at a time: the others leave the accessibility tree.
+  const shown = () =>
+    within(dialog)
+      .getAllByRole('tabpanel')
+      .map((tabPanel) => tabPanel.getAttribute('aria-labelledby'))
+      .map((id) => document.getElementById(id!)?.textContent);
+  expect(shown()).toEqual(['Comentarios']);
+  const comments = await within(dialog).findByText('Aún no hay comentarios.');
+  const activity = await openTab('Actividad');
+  await within(activity).findByText('Aún no hay actividad.');
+  expect(selected()).toEqual([false, false, true]);
+  expect(shown()).toEqual(['Actividad']);
+  // The hidden panel stays mounted (drafts survive) but is not reachable.
+  expect(comments.closest<HTMLElement>('[role="tabpanel"]')?.hidden).toBe(true);
+  expect(within(dialog).queryByLabelText('Nuevo comentario')).not.toBeNull();
+  expect(
+    within(dialog).queryByRole('textbox', { name: 'Nuevo comentario' }),
+  ).toBeNull();
+});
+
+it('moves between tabs with the arrow, Home and End keys', async () => {
+  taskHandlers();
+  open(taskPath);
+  await within(await panel()).findByRole('tablist');
+  const press = (key: string) =>
+    fireEvent.keyDown(document.activeElement!, { key });
+  tabs()[0]!.focus();
+  for (const [key, at] of [
+    ['ArrowRight', 1],
+    ['End', 2],
+    ['ArrowRight', 0],
+    ['ArrowLeft', 2],
+    ['Home', 0],
+  ] as const) {
+    press(key);
+    expect(document.activeElement).toBe(tabs()[at]);
+    expect(selected().indexOf(true)).toBe(at);
+    // Only the current tab is a Tab stop.
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual(
+      tabs().map((_, n) => (n === at ? 0 : -1)),
+    );
+  }
 });
 
 it('opens the panel from the task link', async () => {
@@ -252,8 +322,8 @@ it('describes the activity with names and loads more', async () => {
     }),
   );
   open(taskPath);
-  const dialog = await panel();
-  const feed = await within(dialog).findByRole('region', { name: 'Actividad' });
+  await panel();
+  const feed = await openTab('Actividad');
   await within(feed).findByText(/Carla Ruiz actualizó «Estado»/);
   const lines = within(feed)
     .getAllByRole('listitem')

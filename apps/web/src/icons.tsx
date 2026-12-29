@@ -74,3 +74,52 @@ export const TrashIcon = () => (
     <path d="M6.75 7v4M9.25 7v4" />
   </Icon>
 );
+export const CloseIcon = () => (
+  <Icon>
+    <path d="m4 4 8 8M12 4l-8 8" />
+  </Icon>
+);
+export const ChevronRightIcon = () => (
+  <Icon>
+    <path d="m6 4 4 4-4 4" />
+  </Icon>
+);
+export const ArchiveIcon = () => (
+  <Icon>
+    <rect x="2.25" y="2.75" width="11.5" height="3" rx="0.75" />
+    <path d="M3.25 5.75v6.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1v-6.5" />
+    <path d="M6.5 8.5h3" />
+  </Icon>
+);
+export const CommentIcon = () => (
+  <Icon>
+    <path d="M8 2.5a5.5 5.5 0 0 1 0 11 5.6 5.6 0 0 1-2.6-.63L2.5 13.5l.75-2.7A5.5 5.5 0 0 1 8 2.5Z" />
+  </Icon>
+);
+export const PaperclipIcon = () => (
+  <Icon>
+    <path d="M13 7.4 8.1 12.3a3 3 0 0 1-4.25-4.25l5-5a2 2 0 0 1 2.85 2.83l-5 5a1 1 0 0 1-1.42-1.41L9.8 5" />
+  </Icon>
+);
+export const ActivityIcon = () => (
+  <Icon>
+    <path d="M1.75 8h2.5l2-5 3.5 10 2-5h2.5" />
+  </Icon>
+);
+export const FileIcon = () => (
+  <Icon>
+    <path d="M9.25 2.25h-4.5a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h6.5a1 1 0 0 0 1-1v-7.5Z" />
+    <path d="M9.25 2.25v3h3M6 8.5h4M6 10.75h4" />
+  </Icon>
+);
+export const DownloadIcon = () => (
+  <Icon>
+    <path d="M8 2.5V10M4.75 7 8 10.25 11.25 7M2.75 13.25h10.5" />
+  </Icon>
+);
+export const PencilIcon = () => (
+  <Icon>
+    <path d="M10.5 2.9a1.4 1.4 0 0 1 2 2L5.25 12.15l-2.75.75.75-2.75Z" />
+    <path d="m9.25 4.15 2 2" />
+  </Icon>
+);

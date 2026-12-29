@@ -57,5 +57,13 @@ export function open(path: string) {
 }
 export const fill = async (label: string, value: string) =>
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+// Selects one of the item panel's tabs and returns its panel. The tab's name
+// may carry a count after the label; the panel's name is the label alone.
+export async function openTab(name: string) {
+  fireEvent.click(
+    await screen.findByRole('tab', { name: new RegExp('^' + name) }),
+  );
+  return screen.findByRole('tabpanel', { name });
+}
 export const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));
