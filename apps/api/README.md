@@ -4,7 +4,7 @@ The server always starts with database-backed Better Auth. It fails before liste
 
 ## Run locally
 
-1. Start the local services described in the root README. Supply the variables below in your shell or in `apps/api/.env` (git-ignored; `dev` and `seed:admin` load it when present, shell values win); use Mailpit, never Resend, for local runs. For `pnpm dev` (web proxy defaults to port 4000), a working `apps/api/.env` is:
+1. Start the local services described in the root README. Supply the variables below in your shell or in `apps/api/.env` (git-ignored; `dev` and `seed:admin` load it when present, shell values win); use Mailpit, never Resend, for local runs. For `pnpm dev` (web proxy defaults to port 4000), a working `apps/api/.env` is below; start from `cp apps/api/.env.example apps/api/.env` and replace `BETTER_AUTH_SECRET`:
 
    ```dotenv
    PORT=4000
