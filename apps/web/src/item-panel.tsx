@@ -33,6 +33,7 @@ import {
 } from './editors';
 import { Form, UserMessage } from './forms';
 import { Comments } from './comments';
+import { Files } from './files';
 import type { BoardSearch } from './filters';
 import { groupItemsKey, itemKey, itemPath } from './keys';
 
@@ -137,6 +138,11 @@ export function ItemPanel({
             !item.data.archivedAt &&
             detail.data.capabilities.includes('comment.write')
           }
+          filesWritable={
+            !detail.data.archived &&
+            !item.data.archivedAt &&
+            detail.data.capabilities.includes('file.write')
+          }
           moderator={detail.data.capabilities.includes('board.members.manage')}
           close={close}
         />
@@ -153,6 +159,7 @@ function ItemDetails({
   people,
   editable,
   commentsWritable,
+  filesWritable,
   moderator,
   close,
 }: {
@@ -163,9 +170,11 @@ function ItemDetails({
   people: ReadonlyMap<string, string>;
   editable: boolean;
   commentsWritable: boolean;
+  filesWritable: boolean;
   moderator: boolean;
   close: () => void;
 }) {
+  const attachmentsHeading = useId();
   const client = useQueryClient();
   const archived = item.archivedAt !== null;
   const canEdit = editable && !archived;
@@ -212,7 +221,18 @@ function ItemDetails({
           <div key={column.id} className="field">
             <dt>{column.title}</dt>
             <dd>
-              {canEdit && column.type !== 'files' ? (
+              {column.type === 'files' ? (
+                <div role="group" aria-label={column.title}>
+                  <Files
+                    parent={{ itemId: item.id, columnId: column.id }}
+                    uploadLabel={'Agregar archivo a «' + column.title + '»'}
+                    emptyText="Sin archivos."
+                    uploadable={filesWritable}
+                    writable={filesWritable}
+                    moderator={moderator}
+                  />
+                </div>
+              ) : canEdit ? (
                 <ColumnEditor
                   // A stored value change remounts the editor with a fresh draft.
                   key={JSON.stringify(item.values[column.id] ?? null)}
@@ -233,11 +253,23 @@ function ItemDetails({
         ))}
       </dl>
       {canEdit && <ArchiveItem boardId={boardId} item={item} close={close} />}
+      <section aria-labelledby={attachmentsHeading} className="attachments">
+        <h3 id={attachmentsHeading}>Archivos adjuntos</h3>
+        <Files
+          parent={{ itemId: item.id }}
+          uploadLabel="Agregar archivo a la tarea"
+          emptyText="Aún no hay archivos."
+          uploadable={filesWritable}
+          writable={filesWritable}
+          moderator={moderator}
+        />
+      </section>
       <Comments
         key={item.id}
         itemId={item.id}
         people={people}
         writable={commentsWritable}
+        filesWritable={filesWritable}
         moderator={moderator}
       />
       <Activity itemId={item.id} columns={columns} people={people} />

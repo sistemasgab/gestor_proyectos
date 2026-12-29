@@ -6,6 +6,7 @@ import {
   type columnSchema,
   type ColumnType,
 } from '@gab/shared';
+import { FileCount } from './files';
 
 export type Column = z.output<typeof columnSchema>;
 export const EMPTY = '—';
@@ -55,10 +56,13 @@ export function CellValue({
   column,
   value,
   people,
+  itemId,
 }: {
   column: Column;
   value: unknown;
   people: ReadonlyMap<string, string>;
+  // Files live outside column values: a files column needs its item to count them.
+  itemId?: string;
 }): ReactNode {
   switch (column.type) {
     case 'text': {
@@ -119,6 +123,10 @@ export function CellValue({
       );
     }
     case 'files':
-      return EMPTY;
+      return itemId ? (
+        <FileCount itemId={itemId} columnId={column.id} empty={EMPTY} />
+      ) : (
+        EMPTY
+      );
   }
 }

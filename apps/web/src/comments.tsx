@@ -22,6 +22,7 @@ import {
 } from './api';
 import { LoadError, Loading } from './boards';
 import { UNKNOWN_PERSON } from './cells';
+import { Files } from './files';
 import { itemKey, itemPath } from './keys';
 
 type Comment = z.output<typeof commentSchema>;
@@ -34,11 +35,14 @@ export function Comments({
   itemId,
   people,
   writable,
+  filesWritable,
   moderator,
 }: {
   itemId: string;
   people: ReadonlyMap<string, string>;
   writable: boolean;
+  // file.write on a writable item: authors attach, uploaders and moderators remove.
+  filesWritable: boolean;
   moderator: boolean;
 }) {
   const heading = useId();
@@ -82,6 +86,9 @@ export function Comments({
               removable={
                 moderator || (writable && viewer.data?.id === comment.authorId)
               }
+              filesWritable={filesWritable}
+              attachable={filesWritable && viewer.data?.id === comment.authorId}
+              moderator={moderator}
               refresh={refresh}
             />
           ))}
@@ -243,12 +250,18 @@ function CommentRow({
   author,
   editable,
   removable,
+  filesWritable,
+  attachable,
+  moderator,
   refresh,
 }: {
   comment: Comment;
   author: string;
   editable: boolean;
   removable: boolean;
+  filesWritable: boolean;
+  attachable: boolean;
+  moderator: boolean;
   refresh: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -314,6 +327,13 @@ function CommentRow({
       ) : (
         <p className="comment-body">{comment.body}</p>
       )}
+      <Files
+        parent={{ itemId: comment.itemId, commentId: comment.id }}
+        uploadLabel="Adjuntar archivo al comentario"
+        uploadable={attachable && !editing}
+        writable={filesWritable}
+        moderator={moderator}
+      />
       {!editing && (
         <div className="actions">
           {editable && !confirming && (

@@ -77,6 +77,24 @@ export function issueLink(id: string) {
     { method: 'POST', cache: 'no-store' },
   );
 }
+// Signed URLs expire: always ask the API again, never reuse a cached response.
+export function getUncached<T extends z.ZodType>(path: string, schema: T) {
+  return v1(path, schema, { cache: 'no-store' });
+}
+// Bytes go straight to storage with exactly the signed headers: no cookies or
+// credentials leave for the storage origin.
+export async function putSigned(
+  upload: { url: string; headers: Record<string, string> },
+  body: Blob,
+) {
+  const res = await fetch(upload.url, {
+    method: 'PUT',
+    headers: upload.headers,
+    body,
+    credentials: 'omit',
+  });
+  if (!res.ok) throw new Failure(res.status, 'UPLOAD_FAILED');
+}
 export function getJson<T extends z.ZodType>(
   path: string,
   schema: T,

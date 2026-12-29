@@ -510,6 +510,7 @@ function ItemTable({
               column={column}
               value={row.original.values[column.id]}
               people={people}
+              itemId={row.original.id}
             />
           ),
       })),
