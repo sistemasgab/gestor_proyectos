@@ -89,7 +89,8 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 - 2026-12-29: user's manual look showed the dark (system) theme; user chose light by default with a dark-mode switch, and a dark palette that is not green. Added T6.
 - 2026-12-29: T6 done — commit `8067f4b` (8 files, +322/−38). Light by default; `data-theme="dark"` on the root only by user choice; "Modo oscuro" switch (`role="switch"`) in the account menu; choice stored under `gab-theme` and applied before first paint by an inline script in `index.html`; neutral dark palette (no green; light accent with dark text); `@custom-variant dark` so shadcn `dark:` utilities follow the chosen theme; new `--shade` token replaces hardcoded green-black shadows. Writer verification: typecheck pass, lint 0 errors (same pre-existing warning), test 188/188, build pass; RED theme module missing + 2 switch tests → GREEN. Parent spot check: test 188/188, no `prefers-color-scheme` left in `styles.css`. Review: assessed medium, not due (`under_budget`, 370 lines); stays pending in the slice. No CSP blocks the inline script (Helmet CSP is API-only; Vercel sets no headers). Writer dropped the requested Co-Authored-By trailer because the user's global CLAUDE.md forbids it. Not verified visually.
 - Open from T6: dark `--line-strong` on surface is about 2.1:1, under the 3:1 WCAG asks of control borders (light input borders are about 2.05:1 too); in `vite dev` a dark user may see a brief light background (production builds do not).
+- 2026-12-29: branch pushed; PR #17 opened against `main` (https://github.com/sistemasgab/gestor_proyectos/pull/17). Awaiting human review and merge.
 
 ## Next step
 
-Manual visual pass in light and dark, then push and open the single PR (user decision).
+Manual visual pass in light and dark on PR #17; a human approves and merges. Follow-up asked by the user: file storage with Cloudinary vs R2 (pending their answer).
