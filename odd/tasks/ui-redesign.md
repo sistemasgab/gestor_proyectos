@@ -53,11 +53,11 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 
 - Strategy: `single-pr` (user, 2026-12-29). Branch `feat/ui-redesign`, one PR to `main`, opened by Claude, merged by a human.
 - Forecast: ~1,500 authored changed lines across 5 work-unit commits.
-- Running count: 0.
+- Running count: 897 (T1).
 
 ## Tasks
 
-- [ ] **T1 — Tokens and app shell.** Route: delegated (reading prepares the write; `styles.css` + `router.tsx`). New tokens with dark values; top bar (brand mark, wordmark, user menu with "Mi correo" and "Cerrar sesión"); left sidebar with "Inicio", "Usuarios" (admin only), workspace name and the boards the user can see, active item highlighted. Reference: `home.png`, `board.png`. Checks: `pnpm --filter @gab/web typecheck`, `lint`, `test`.
+- [x] **T1 — Tokens and app shell.** Route: delegated (reading prepares the write; `styles.css` + `router.tsx`). New tokens with dark values; top bar (brand mark, wordmark, user menu with "Mi correo" and "Cerrar sesión"); left sidebar with "Inicio", "Usuarios" (admin only), workspace name and the boards the user can see, active item highlighted. Reference: `home.png`, `board.png`. Checks: `pnpm --filter @gab/web typecheck`, `lint`, `test`.
 - [ ] **T2 — Board table and filters.** Route: delegated (`boards.tsx`, `cells.tsx`, `editors.tsx`, `reorder.tsx`, `filters.tsx`, `styles.css`). Board header, "Tabla principal" tab, toolbar with "Nueva tarea", search and "Filtrar / n"; group title in group color, table with 6px color bar, bordered 36px cells, full-color status cells, avatar initials for people, "+ Agregar tarea" row; inline filter panel under the toolbar; empty-board state. Reference: `board.png`, `board-filters.png`, `board-empty.png`.
 - [ ] **T3 — Item panel.** Route: delegated (`item-panel.tsx`, `comments.tsx`, `files.tsx`, `styles.css`). 600px side panel with breadcrumb, title, field list, and "Comentarios / Archivos / Actividad" tabs; composer and comment cards with attachments. Reference: `item-panel.png`.
 - [ ] **T4 — Home, users and email.** Route: delegated (`account.tsx`, `admin.tsx`, `forms.tsx`, `styles.css`). Home greeting, verify-email banner and "Mis proyectos" table; users directory table with status chips beside the create-user form and the password-link card; email verification, change-email and notice-preference cards. Reference: `home.png`, `users.png`, `email.png`.
@@ -72,7 +72,9 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 ## Progress and evidence
 
 - 2026-12-29: feature document created; branch `feat/ui-redesign` cut from `main` at `8d66844`. Reference images exported to `docs/design/ui-redesign/`.
+- 2026-12-29: T1 done — commit `52ed5b7` (8 files, +845/−52). Writer verification: typecheck pass, lint 0 errors (1 pre-existing warning at `boards.tsx:529`), test 157/157, build pass; RED 5 failed → GREEN 8/8 in `test/shell.test.tsx`. Parent spot check: typecheck pass. Review: assessed medium, due (`slice_budget_reached`), declined by the user for this candidate. Not verified visually (no usable Chromium on the machine). Test surfaces added: `test/support.tsx` (baseline `/v1/workspaces` handler) and `test/board.test.tsx` (link assertion scoped to `main`).
+- Open product decisions from T1 (kept as built): board swatch color derived from the board id; workspace block repeated per workspace; sign-in screens keep a plain brand header until T5; Inter declared without a served font file.
 
 ## Next step
 
-T1.
+T2.
