@@ -1,0 +1,78 @@
+# Feature: UI redesign — familiar board layout
+
+Locator: `odd/tasks/ui-redesign.md` · Engram mirror: `odd/ui-redesign/tasks`
+Design source: Pencil document (outside the repo) exported to `docs/design/ui-redesign/*.png`.
+
+## Objective
+
+Apply the approved Pencil design to the screens that already exist in `apps/web`, so people coming from monday find every element where they expect it: top bar, left sidebar with boards, board header with view tab and toolbar, colored groups with full-color status cells, and the item opening as a side panel.
+
+## Problem and why
+
+The web app works but is plain HTML styled globally, with a top-nav layout that does not match the tool the team is leaving. The user's goal (2026-12-29) is that nobody has to relearn where things are; only the colors differ.
+
+## Scope
+
+In: visual and structural restyle of existing screens — shell, board table, item panel, filters, home, users admin, email settings, login / forgot / reset password.
+
+Out (drawn in the design, but no screen or backend exists; do not build, do not render dead controls):
+
+- "Mi trabajo" nav entry, toolbar "Ordenar / Ocultar / Agrupar / Persona", favorite star, per-group summary row, "Vistos recientemente" cards.
+- Notification bell and panel (Phase 1 T11c), share / members dialog, column type picker, create board, help and global search buttons.
+- Kanban and calendar views (Phase 2).
+
+## Constraints
+
+- Behavior does not change. Every existing route, mutation, permission check, keyboard path and accessible name keeps working; the existing vitest suite stays green without weakening assertions.
+- No new dependencies. Tailwind 4 + the CSS variables in `apps/web/src/styles.css` stay the styling system.
+- Code, identifiers and comments in English; UI copy in neutral Spanish ("usted"), reusing the existing strings.
+- Dark mode keeps following the system setting: every new token gets a dark value.
+- Use `127.0.0.1`, never `localhost`.
+
+## Design tokens (light)
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `paper` | `#EEF3EF` | app background behind surfaces |
+| `surface` | `#FFFFFF` | content surface |
+| `panel` | `#F5F8F5` | sidebar, table header, feeds |
+| `ink` | `#172A24` | text |
+| `muted` | `#566A61` | secondary text |
+| `line` | `#D6DFD9` | hairlines, cell borders |
+| `line-strong` | `#A9B9AF` | input and checkbox borders |
+| `accent` | `#22604B` | primary action, selection |
+| `accent-soft` | `#E2EFE8` | selected nav item, unread, banners |
+| `on-accent` | `#FFFFFF` | text on accent and on status fills |
+| `danger` / `danger-soft` | `#96272C` / `#F7E4E4` | destructive, overdue, blocked |
+
+Status and group fills come from the label / group color stored in data; text on them is `on-accent`.
+
+Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/600 group titles. Radius 6px controls, 8px cards, 10px overlays. Top bar 48px, sidebar 264px, table rows 36px, group color bar 6px, item panel 600px.
+
+## Delivery
+
+- Strategy: `single-pr` (user, 2026-12-29). Branch `feat/ui-redesign`, one PR to `main`, opened by Claude, merged by a human.
+- Forecast: ~1,500 authored changed lines across 5 work-unit commits.
+- Running count: 0.
+
+## Tasks
+
+- [ ] **T1 — Tokens and app shell.** Route: delegated (reading prepares the write; `styles.css` + `router.tsx`). New tokens with dark values; top bar (brand mark, wordmark, user menu with "Mi correo" and "Cerrar sesión"); left sidebar with "Inicio", "Usuarios" (admin only), workspace name and the boards the user can see, active item highlighted. Reference: `home.png`, `board.png`. Checks: `pnpm --filter @gab/web typecheck`, `lint`, `test`.
+- [ ] **T2 — Board table and filters.** Route: delegated (`boards.tsx`, `cells.tsx`, `editors.tsx`, `reorder.tsx`, `filters.tsx`, `styles.css`). Board header, "Tabla principal" tab, toolbar with "Nueva tarea", search and "Filtrar / n"; group title in group color, table with 6px color bar, bordered 36px cells, full-color status cells, avatar initials for people, "+ Agregar tarea" row; inline filter panel under the toolbar; empty-board state. Reference: `board.png`, `board-filters.png`, `board-empty.png`.
+- [ ] **T3 — Item panel.** Route: delegated (`item-panel.tsx`, `comments.tsx`, `files.tsx`, `styles.css`). 600px side panel with breadcrumb, title, field list, and "Comentarios / Archivos / Actividad" tabs; composer and comment cards with attachments. Reference: `item-panel.png`.
+- [ ] **T4 — Home, users and email.** Route: delegated (`account.tsx`, `admin.tsx`, `forms.tsx`, `styles.css`). Home greeting, verify-email banner and "Mis proyectos" table; users directory table with status chips beside the create-user form and the password-link card; email verification, change-email and notice-preference cards. Reference: `home.png`, `users.png`, `email.png`.
+- [ ] **T5 — Sign-in screens.** Route: delegated (`account.tsx`, `router.tsx`, `styles.css`). Split layout with the brand panel for login, forgot password and reset password. Reference: `login.png`, `forgot-password.png`, `reset-password.png`.
+
+## Acceptance criteria
+
+- Each screen matches its reference image in structure, placement and tokens at 1440×960, and stays usable at phone width (sidebar collapses, item panel goes full width).
+- No control is rendered that does nothing.
+- `typecheck`, `lint` and `test` pass for `@gab/web`.
+
+## Progress and evidence
+
+- 2026-12-29: feature document created; branch `feat/ui-redesign` cut from `main` at `8d66844`. Reference images exported to `docs/design/ui-redesign/`.
+
+## Next step
+
+T1.
