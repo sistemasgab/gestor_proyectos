@@ -53,13 +53,13 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 
 - Strategy: `single-pr` (user, 2026-12-29). Branch `feat/ui-redesign`, one PR to `main`, opened by Claude, merged by a human.
 - Forecast: ~1,500 authored changed lines across 5 work-unit commits.
-- Running count: 2,513 (T1 897 + T2 1,616) — already past the ~1,500 forecast; the dense board CSS was underestimated. Strategy stays `single-pr` by user choice.
+- Running count: 4,189 (T1 897 + T2 1,616 + T3 1,676) — already past the ~1,500 forecast; the dense board CSS was underestimated. Strategy stays `single-pr` by user choice.
 
 ## Tasks
 
 - [x] **T1 — Tokens and app shell.** Route: delegated (reading prepares the write; `styles.css` + `router.tsx`). New tokens with dark values; top bar (brand mark, wordmark, user menu with "Mi correo" and "Cerrar sesión"); left sidebar with "Inicio", "Usuarios" (admin only), workspace name and the boards the user can see, active item highlighted. Reference: `home.png`, `board.png`. Checks: `pnpm --filter @gab/web typecheck`, `lint`, `test`.
 - [x] **T2 — Board table and filters.** Route: delegated (`boards.tsx`, `cells.tsx`, `editors.tsx`, `reorder.tsx`, `filters.tsx`, `styles.css`). Board header, "Tabla principal" tab, toolbar with "Nueva tarea", search and "Filtrar / n"; group title in group color, table with 6px color bar, bordered 36px cells, full-color status cells, avatar initials for people, "+ Agregar tarea" row; inline filter panel under the toolbar; empty-board state. Reference: `board.png`, `board-filters.png`, `board-empty.png`.
-- [ ] **T3 — Item panel.** Route: delegated (`item-panel.tsx`, `comments.tsx`, `files.tsx`, `styles.css`). 600px side panel with breadcrumb, title, field list, and "Comentarios / Archivos / Actividad" tabs; composer and comment cards with attachments. Reference: `item-panel.png`.
+- [x] **T3 — Item panel.** Route: delegated (`item-panel.tsx`, `comments.tsx`, `files.tsx`, `styles.css`). 600px side panel with breadcrumb, title, field list, and "Comentarios / Archivos / Actividad" tabs; composer and comment cards with attachments. Reference: `item-panel.png`.
 - [ ] **T4 — Home, users and email.** Route: delegated (`account.tsx`, `admin.tsx`, `forms.tsx`, `styles.css`). Home greeting, verify-email banner and "Mis proyectos" table; users directory table with status chips beside the create-user form and the password-link card; email verification, change-email and notice-preference cards. Reference: `home.png`, `users.png`, `email.png`.
 - [ ] **T5 — Sign-in screens.** Route: delegated (`account.tsx`, `router.tsx`, `styles.css`). Split layout with the brand panel for login, forgot password and reset password. Reference: `login.png`, `forgot-password.png`, `reset-password.png`.
 
@@ -76,7 +76,9 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 - Open product decisions from T1 (kept as built): board swatch color derived from the board id; workspace block repeated per workspace; sign-in screens keep a plain brand header until T5; Inter declared without a served font file.
 - 2026-12-29: T2 done — commit `ada72c7` (8 files, +1353/−263). Writer verification: typecheck pass, lint 0 errors (same pre-existing warning), test 164/164, build pass; RED 8 failed → GREEN 73 passed across board, board-filters, editors, reorder. Parent spot check: test 164/164. Review: assessed medium, due (`slice_budget_reached`), declined by the user for this candidate. Not verified visually.
 - Open product decisions from T2 (kept as built): status text switches to black or ink when white misses 4.5:1 on the stored label color; group title is the group color mixed toward ink; non-hex colors keep the swatch cell; group counts show loaded items ("50+ tareas") because totals are not in the paginated data; applied filter rows are remove-only; "Nueva tarea" focuses the first group's add field; new Spanish copy for the empty board and filter panel; toolbar uses CSS subgrid without a fallback; `initials` and the palette are duplicated between `cells.tsx` and `shell.tsx`.
+- 2026-12-29: T3 done — commit `14322de` (10 files, +1373/−303). Writer verification: typecheck pass, lint 0 errors (same pre-existing warning), test 169/169, build pass; RED 39 of 57 failed → GREEN 169/169. Parent spot check: typecheck pass; test 169/169 in three runs, and 1 unidentified failure (168/169) in a fourth run that did not reproduce — the suite is flaky under the full parallel run on this machine. Review: assessed medium, due (`slice_budget_reached`), declined by the user for this candidate. Not verified visually.
+- Open product decisions from T3 (kept as built): the board behind the modal panel looks live but is inert (no scrim, no outside-click close); composer has no attach control because files attach only to an existing comment; "Publicar comentario" kept instead of "Comentar"; the read-only "Grupo" row was replaced by the breadcrumb; a hidden tab with an error shows a red dot and is announced; comment count shows only when the whole feed is loaded; several actions are icon-only with tooltip; "Cambiar nombre" stays visible beside the title; new Spanish copy ("Escriba un comentario…", "· máx. 25 MB", hidden-tab error texts).
 
 ## Next step
 
-T3.
+T4.
