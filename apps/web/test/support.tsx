@@ -17,7 +17,13 @@ export const session = (role = 'member') =>
   http.get('*/api/auth/get-session', () =>
     HttpResponse.json({ session: { id: 'active' }, user: { ...user, role } }),
   );
-export const server = setupServer();
+// The signed-in shell lists the user's boards on every screen: no workspaces
+// unless a test says otherwise. Initial handlers survive resetHandlers.
+export const server = setupServer(
+  http.get('*/v1/workspaces', () =>
+    HttpResponse.json({ items: [], nextCursor: null }),
+  ),
+);
 
 // Registers the shared MSW and DOM lifecycle for the calling test file.
 export function setupScreens() {

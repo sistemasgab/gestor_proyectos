@@ -36,9 +36,11 @@ it('lists workspaces with links to their boards', async () => {
     ),
   );
   open('/');
-  const link = await screen.findByRole('link', {
-    name: 'Departamento de sistemas',
-  });
+  // The sidebar links the same boards; this is the home list.
+  const link = await within(await screen.findByRole('main')).findByRole(
+    'link',
+    { name: 'Departamento de sistemas' },
+  );
   expect(link.getAttribute('href')).toBe('/boards/' + ids.board);
   const empty = await region('Agrícola');
   await within(empty).findByText('Este espacio de trabajo no tiene tableros.');

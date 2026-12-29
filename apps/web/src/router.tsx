@@ -5,6 +5,7 @@ import {
   Link,
   Outlet,
   redirect,
+  useMatches,
   useRouter,
   type RouterHistory,
 } from '@tanstack/react-router';
@@ -17,7 +18,7 @@ import { Board } from './boards';
 import { validateBoardSearch } from './filters';
 import { ItemPanel } from './item-panel';
 import { reportError } from './telemetry';
-import { Form } from './forms';
+import { AppShell, Brand } from './shell';
 
 function Layout() {
   const router = useRouter();
@@ -30,11 +31,17 @@ function Layout() {
     window.addEventListener('session-ended', expire);
     return () => window.removeEventListener('session-ended', expire);
   }, [router, client]);
+  // The signed-in frame comes from AppShell; everything else (sign-in screens,
+  // the first load, a failed load, not found) keeps the plain frame.
+  const signedIn = useMatches({
+    select: (matches) =>
+      matches.some((m) => m.routeId === secured.id && m.status === 'success'),
+  });
+  if (signedIn) return <Outlet />;
   return (
     <>
-      <header>
-        <b>GAB</b>
-        <span>Gestor de proyectos</span>
+      <header className="topbar">
+        <Brand />
       </header>
       <main>
         <Outlet />
@@ -47,23 +54,16 @@ function Shell() {
   const client = useQueryClient();
   const router = useRouter();
   return (
-    <>
-      <nav aria-label="Navegación principal">
-        <Link to="/">Inicio</Link>
-        <Link to="/settings/email">Mi correo</Link>
-        {user.role === 'admin' && <Link to="/admin/users">Usuarios</Link>}
-        <Form
-          keys={[]}
-          submit="Cerrar sesión"
-          onSubmit={async () => {
-            await unwrap(auth.signOut());
-            client.clear();
-            await router.navigate({ to: '/login', replace: true });
-          }}
-        />
-      </nav>
+    <AppShell
+      user={user}
+      onSignOut={async () => {
+        await unwrap(auth.signOut());
+        client.clear();
+        await router.navigate({ to: '/login', replace: true });
+      }}
+    >
       <Outlet />
-    </>
+    </AppShell>
   );
 }
 const root = createRootRouteWithContext<{ client: QueryClient }>()({

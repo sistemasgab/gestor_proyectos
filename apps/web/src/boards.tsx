@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import {
+  queryOptions,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -59,12 +60,22 @@ export const LoadError = ({
   what: string;
 }) => <p role="alert">{describe(error, 'No se pudo cargar ' + what + '.')}</p>;
 
-export function Projects() {
-  const workspaces = useQuery({
-    queryKey: ['workspaces'],
+// The workspaces and boards the user can see, shared by the home screen and
+// the sidebar so both read one cache entry.
+export const workspacesQuery = queryOptions({
+  queryKey: ['workspaces'],
+  queryFn: async () =>
+    active(await getAllPages('/v1/workspaces', workspaceSchema)),
+});
+export const workspaceBoardsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ['boards', workspaceId],
     queryFn: async () =>
-      active(await getAllPages('/v1/workspaces', workspaceSchema)),
+      active(await getAllPages('/v1/boards', boardSchema, { workspaceId })),
   });
+
+export function Projects() {
+  const workspaces = useQuery(workspacesQuery);
   return (
     <section>
       <h2>Mis proyectos</h2>
@@ -84,11 +95,7 @@ export function Projects() {
 }
 function Workspace({ id, name }: { id: string; name: string }) {
   const heading = useId();
-  const boards = useQuery({
-    queryKey: ['boards', id],
-    queryFn: async () =>
-      active(await getAllPages('/v1/boards', boardSchema, { workspaceId: id })),
-  });
+  const boards = useQuery(workspaceBoardsQuery(id));
   return (
     <section aria-labelledby={heading}>
       <h3 id={heading}>{name}</h3>
