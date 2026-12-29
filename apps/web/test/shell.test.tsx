@@ -2,7 +2,14 @@
 import { expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { board, boardHandlers, ids, page, workspace } from './board-fixtures';
+import {
+  board,
+  boardHandlers,
+  ids,
+  page,
+  region,
+  workspace,
+} from './board-fixtures';
 import { click, open, server, session, setupScreens, user } from './support';
 
 setupScreens();
@@ -139,7 +146,7 @@ it('reaches the email settings and sign-out from the user menu', async () => {
 });
 
 it('toggles the sidebar from the top bar for narrow viewports', async () => {
-  server.use(session());
+  boardHandlers();
   boards();
   open('/');
   const toggle = await screen.findByRole('button', {
@@ -156,6 +163,9 @@ it('toggles the sidebar from the top bar for narrow viewports', async () => {
   await waitFor(() =>
     expect(toggle.getAttribute('aria-expanded')).toBe('false'),
   );
+  // The link opened the board: let it finish loading, so none of its requests
+  // outlives this test and ends the session of the next one.
+  await region('Pendientes');
 });
 
 it('keeps the sign-in screens outside the shell', async () => {
@@ -165,4 +175,45 @@ it('keeps the sign-in screens outside the shell', async () => {
   expect(
     screen.queryByRole('button', { name: 'Menú de la cuenta' }),
   ).toBeNull();
+});
+
+const statement = 'El trabajo de todas las áreas, en un mismo tablero.';
+
+it.each([
+  ['/login', 'Iniciar sesión', /^Entre con el correo y la contraseña/],
+  ['/forgot-password', 'Recuperar contraseña', /^Escriba su correo/],
+  ['/reset-password?token=test', 'Definir contraseña', /^Elija la contraseña/],
+])(
+  'frames %s with the brand panel beside the form',
+  async (path, title, lead) => {
+    open(path);
+    const heading = await screen.findByRole('heading', {
+      name: title,
+      level: 1,
+    });
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    const main = screen.getByRole('main');
+    expect(main.contains(heading)).toBe(true);
+    within(main).getByText(lead);
+    const brand = within(screen.getByRole('banner'));
+    brand.getByText('GAB');
+    brand.getByText('Gestor de proyectos');
+    brand.getByText(statement);
+    brand.getByText(
+      'El acceso es por invitación: un administrador crea su cuenta.',
+    );
+    // The board sketch is decoration: no text, and out of the accessibility tree.
+    const sketch = document.querySelector('.auth-sketch');
+    expect(sketch?.getAttribute('aria-hidden')).toBe('true');
+    expect(sketch?.textContent).toBe('');
+    expect(sketch?.querySelector('a, button, input')).toBeNull();
+  },
+);
+
+it('keeps the brand panel off the signed-in screens', async () => {
+  server.use(session());
+  open('/');
+  await screen.findByText('Hola, Alicia');
+  expect(screen.queryByText(statement)).toBeNull();
+  expect(document.querySelector('.auth-sketch')).toBeNull();
 });

@@ -4,7 +4,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { auth, describe, Failure, session, unwrap } from './api';
 import { Form, UserMessage, useFreshAction } from './forms';
 import { Projects } from './boards';
-import { CheckCircleIcon, ClockIcon, MailIcon } from './icons';
+import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, MailIcon } from './icons';
 
 // An internal path (with its search and hash) to return to after signing in,
 // or undefined for anything that could leave the app.
@@ -31,6 +31,9 @@ export function Login() {
   return (
     <>
       <h1>Iniciar sesión</h1>
+      <p className="auth-lead">
+        Entre con el correo y la contraseña de su cuenta de Grupo GAB.
+      </p>
       {reset && (
         <p role="status">Contraseña actualizada. Ya puede iniciar sesión.</p>
       )}
@@ -63,6 +66,12 @@ export function Forgot() {
   return (
     <>
       <h1>Recuperar contraseña</h1>
+      {!sent && (
+        <p className="auth-lead">
+          Escriba su correo y le enviaremos un enlace para definir una
+          contraseña nueva.
+        </p>
+      )}
       {sent ? (
         <p role="status">
           Si hay una cuenta asociada a ese correo, recibirá un enlace para
@@ -78,7 +87,10 @@ export function Forgot() {
           }}
         />
       )}
-      <Link to="/login">Volver al inicio de sesión</Link>
+      <Link to="/login">
+        <ArrowLeftIcon />
+        Volver al inicio de sesión
+      </Link>
     </>
   );
 }
@@ -88,6 +100,11 @@ export function Reset() {
   return (
     <>
       <h1>Definir contraseña</h1>
+      {token && (
+        <p className="auth-lead">
+          Elija la contraseña con la que entrará a partir de ahora.
+        </p>
+      )}
       {!token ? (
         <p role="alert">El enlace no es válido. Solicite uno nuevo.</p>
       ) : (

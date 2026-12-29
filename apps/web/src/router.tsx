@@ -19,6 +19,7 @@ import { validateBoardSearch } from './filters';
 import { ItemPanel } from './item-panel';
 import { reportError } from './telemetry';
 import { AppShell, Brand } from './shell';
+import { AuthLayout } from './auth-layout';
 
 function Layout() {
   const router = useRouter();
@@ -31,13 +32,24 @@ function Layout() {
     window.addEventListener('session-ended', expire);
     return () => window.removeEventListener('session-ended', expire);
   }, [router, client]);
-  // The signed-in frame comes from AppShell; everything else (sign-in screens,
-  // the first load, a failed load, not found) keeps the plain frame.
-  const signedIn = useMatches({
-    select: (matches) =>
-      matches.some((m) => m.routeId === secured.id && m.status === 'success'),
+  // The signed-in frame comes from AppShell and the sign-in screens bring the
+  // brand panel; everything else (the first load, a failed load, not found)
+  // keeps the plain frame.
+  const frame = useMatches({
+    select: (matches) => {
+      const shown = (id: string) =>
+        matches.some((m) => m.routeId === id && m.status === 'success');
+      if (shown(secured.id)) return 'app';
+      return [login.id, forgot.id, reset.id].some(shown) ? 'auth' : 'plain';
+    },
   });
-  if (signedIn) return <Outlet />;
+  if (frame === 'app') return <Outlet />;
+  if (frame === 'auth')
+    return (
+      <AuthLayout>
+        <Outlet />
+      </AuthLayout>
+    );
   return (
     <>
       <header className="topbar">
@@ -108,6 +120,11 @@ const login = createRoute({
     };
   },
 });
+const forgot = createRoute({
+  getParentRoute: () => root,
+  path: 'forgot-password',
+  component: Forgot,
+});
 const reset = createRoute({
   getParentRoute: () => root,
   path: 'reset-password',
@@ -151,11 +168,7 @@ const item = createRoute({
 const tree = root.addChildren([
   login,
   reset,
-  createRoute({
-    getParentRoute: () => root,
-    path: 'forgot-password',
-    component: Forgot,
-  }),
+  forgot,
   secured.addChildren([
     createRoute({ getParentRoute: () => secured, path: '/', component: Home }),
     board.addChildren([boardIndex, item]),
