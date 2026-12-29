@@ -123,3 +123,33 @@ export const PencilIcon = () => (
     <path d="m9.25 4.15 2 2" />
   </Icon>
 );
+export const MailIcon = () => (
+  <Icon>
+    <rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.5" />
+    <path d="m2.25 4.75 5.75 4 5.75-4" />
+  </Icon>
+);
+export const KeyIcon = () => (
+  <Icon>
+    <circle cx="5.25" cy="10.75" r="2.75" />
+    <path d="m7.25 8.75 6-6M11 5l1.75 1.75M9.25 6.75l1.5 1.5" />
+  </Icon>
+);
+export const CheckCircleIcon = () => (
+  <Icon>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="m5.5 8.25 1.75 1.75 3.25-3.75" />
+  </Icon>
+);
+export const ClockIcon = () => (
+  <Icon>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="M8 4.75V8l2.25 1.5" />
+  </Icon>
+);
+export const CopyIcon = () => (
+  <Icon>
+    <rect x="5.75" y="5.75" width="8" height="8" rx="1.5" />
+    <path d="M10.25 5.75v-2a1.5 1.5 0 0 0-1.5-1.5h-5a1.5 1.5 0 0 0-1.5 1.5v5a1.5 1.5 0 0 0 1.5 1.5h2" />
+  </Icon>
+);

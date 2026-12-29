@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { http, HttpResponse } from 'msw';
 import {
@@ -144,6 +144,13 @@ it('re-authenticates and retries issuance without caching the URL', async () => 
   await fill('Contraseña actual', 'some-password');
   await click('Confirmar identidad');
   await screen.findByDisplayValue(url);
+  const dialog = within(
+    screen.getByRole('dialog', { name: 'Enlace para definir contraseña' }),
+  );
+  expect(
+    (dialog.getByLabelText('Enlace de un solo uso') as HTMLInputElement).value,
+  ).toBe(url);
+  dialog.getByText(/^Vence: /);
   expect(JSON.stringify(client.getQueriesData({}))).not.toContain(url);
   expect(client.getMutationCache().getAll()).toHaveLength(0);
   await click('Copiar enlace');
@@ -255,6 +262,81 @@ it('provisions with name and email only and confirms both access changes', async
   await screen.findByRole('button', { name: 'Bloquear' });
   expect(banned).toBe(false);
 });
+it('tabulates the directory with role, verification and status in text', async () => {
+  const people = [
+    user,
+    {
+      id: 'bruno',
+      name: 'Bruno Díaz',
+      email: 'bruno@example.org',
+      role: 'admin',
+      emailVerified: true,
+      banned: true,
+    },
+  ];
+  const offsets: (string | null)[] = [];
+  server.use(
+    session('admin'),
+    http.get('*/api/auth/admin/list-users', ({ request }) => {
+      offsets.push(new URL(request.url).searchParams.get('offset'));
+      return HttpResponse.json({ users: people, total: 27 });
+    }),
+  );
+  open('/admin/users');
+  const table = await screen.findByRole('table', { name: 'Directorio' });
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual(['Persona', 'Rol', 'Correo', 'Estado', 'Acciones']);
+  const cells = (name: string) =>
+    within(within(table).getByText(name).closest('tr')!)
+      .getAllByRole('cell')
+      .map((cell) => cell.textContent);
+  expect(cells('Alicia').slice(0, 4)).toEqual([
+    'Aliciaalice@example.org',
+    'Miembro',
+    'Sin verificar',
+    'Activo',
+  ]);
+  expect(cells('Bruno Díaz').slice(0, 4)).toEqual([
+    'Bruno Díazbruno@example.org',
+    'Administrador',
+    'Verificado',
+    'Bloqueado',
+  ]);
+  const blocked = within(within(table).getByText('Bruno Díaz').closest('tr')!);
+  blocked.getByRole('button', { name: 'Desbloquear' });
+  expect(
+    blocked
+      .getByRole('button', { name: 'Generar enlace para definir contraseña' })
+      .hasAttribute('disabled'),
+  ).toBe(true);
+  await screen.findByText('Mostrando 1–2 de 27');
+  expect(screen.queryByRole('button', { name: 'Anterior' })).toBeNull();
+  await click('Siguiente');
+  await screen.findByText('Mostrando 26–27 de 27');
+  await screen.findByRole('button', { name: 'Anterior' });
+  expect(screen.queryByRole('button', { name: 'Siguiente' })).toBeNull();
+  expect(offsets).toEqual(['0', '25']);
+});
+it.each([
+  ['/settings/email', 'Verificar correo', '/verify-email'],
+  ['/verify-email', 'Cambiar correo electrónico', '/settings/email'],
+])(
+  'shows the current email and its state on %s',
+  async (path, link, target) => {
+    server.use(session());
+    open(path);
+    const main = within(await screen.findByRole('main'));
+    await main.findByRole('heading', { level: 1, name: 'Mi correo' });
+    main.getByText(user.email);
+    main.getByText('Sin verificar');
+    expect(main.getByRole('link', { name: link }).getAttribute('href')).toBe(
+      target,
+    );
+  },
+);
 
 it.each([
   ['short', 'short', 'Nueva contraseña'],

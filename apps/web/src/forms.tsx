@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -79,9 +86,12 @@ export function Form<K extends Key>({
   onSubmit,
   clearOnSuccess = false,
   defaults,
+  icon,
 }: {
   keys: K[];
   submit: string;
+  // A decorative icon drawn before the submit label.
+  icon?: ReactNode;
   onSubmit: (values: Record<K, string>) => Promise<void>;
   clearOnSuccess?: boolean;
   defaults?: Partial<Record<K, string>>;
@@ -159,6 +169,7 @@ export function Form<K extends Key>({
       })}
       {error && <Notice>{error}</Notice>}
       <button disabled={isSubmitting}>
+        {icon}
         {isSubmitting ? 'Procesando…' : submit}
       </button>
     </form>
@@ -182,7 +193,7 @@ export function useFreshAction(email: string) {
     }
   }
   const prompt = retry && (
-    <section>
+    <section className="identity-prompt">
       <h2>Confirme su identidad</h2>
       <p>Por seguridad, vuelva a introducir su contraseña para continuar.</p>
       <Form

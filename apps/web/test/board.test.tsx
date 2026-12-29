@@ -48,6 +48,37 @@ it('lists workspaces with links to their boards', async () => {
   expect(screen.queryByText('Aún no tiene proyectos asignados.')).toBeNull();
 });
 
+it('tabulates the boards of a workspace with their visibility', async () => {
+  server.use(
+    session(),
+    http.get('*/v1/workspaces', () =>
+      page([workspace(ids.workspace, 'Grupo GAB')]),
+    ),
+    http.get('*/v1/boards', () =>
+      page([
+        board(ids.board, 'Departamento de sistemas'),
+        { ...board(ids.otherBoard, 'Auditorías'), visibility: 'private' },
+      ]),
+    ),
+  );
+  open('/');
+  const table = await within(await screen.findByRole('main')).findByRole(
+    'table',
+    { name: 'Grupo GAB' },
+  );
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual(['Tablero', 'Visibilidad']);
+  const visibility = (name: string) =>
+    within(
+      within(table).getByRole('link', { name }).closest('tr')!,
+    ).getAllByRole('cell')[1]!.textContent;
+  expect(visibility('Departamento de sistemas')).toBe('Empresa');
+  expect(visibility('Auditorías')).toBe('Privado');
+});
+
 it('keeps the empty home when the user has no workspaces', async () => {
   server.use(
     session(),

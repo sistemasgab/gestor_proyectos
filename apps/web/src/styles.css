@@ -464,17 +464,6 @@ dialog {
 dialog::backdrop {
   background: #10251fcc;
 }
-.badge {
-  display: inline-block;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  padding: 0.15rem 0.7rem;
-  font-size: 0.875rem;
-}
-.directory li {
-  padding: 1rem 0;
-  border-top: 1px solid var(--line);
-}
 .actions {
   margin-top: 0.75rem;
 }
@@ -1960,6 +1949,550 @@ dialog.sheet::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet * {
+    transition: none !important;
+  }
+}
+/* Account and admin pages (home, users, email). They share the 13px scale of
+   the chrome; everything is scoped under .page, and the admin dialogs under
+   dialog.modal, so the board, the item panel and the sign-in screens keep
+   their own rules. */
+.page {
+  font-size: 0.8125rem;
+}
+.page :focus-visible,
+dialog.modal :focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
+}
+.page-head {
+  margin: 1.25rem 0 1rem;
+}
+.page-head h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.page-head p {
+  margin: 0.125rem 0 0;
+}
+.page h2,
+dialog.modal h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.page section {
+  margin: 0;
+}
+.page button,
+.page .button,
+dialog.modal button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  box-sizing: border-box;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: 6px;
+  font-size: inherit;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    color 150ms ease-out;
+}
+/* A link that leads to the next step of a task reads as a button. */
+.page .button {
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.page .button:hover {
+  filter: brightness(0.92);
+}
+.page .button.secondary,
+.code-entry form:last-of-type > button {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+}
+.page .secondary:hover,
+.page .button.secondary:hover,
+.code-entry form:last-of-type > button:hover,
+dialog.modal .secondary:hover {
+  filter: none;
+  background: var(--accent-soft);
+}
+.page button:disabled,
+dialog.modal button:disabled {
+  cursor: not-allowed;
+}
+.page form,
+dialog.modal form {
+  gap: 0.875rem;
+  max-width: none;
+  margin: 0;
+}
+.page label,
+dialog.modal label {
+  font-weight: 500;
+}
+.page input,
+dialog.modal input {
+  box-sizing: border-box;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  margin-top: 0.375rem;
+  padding: 0 0.75rem;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: inherit;
+}
+.page input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.page input[aria-invalid='true'] + small {
+  color: var(--danger);
+}
+.page small {
+  font-size: 0.75rem;
+}
+.card {
+  box-sizing: border-box;
+  padding: 1.25rem 1.5rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.card > [role='status'] {
+  margin: 0.75rem 0 0;
+}
+.page .empty-note {
+  margin: 0;
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+/* Asked before a sensitive action: a tinted block on the page, plain inside a
+   card so no card sits in another. */
+.page .identity-prompt {
+  max-width: 27rem;
+  margin: 0 0 1rem;
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.page .card .identity-prompt {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.identity-prompt > button {
+  margin-top: 0.5rem;
+}
+/* Home. */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 1.75rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--accent-soft));
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.banner .icon {
+  color: var(--accent);
+}
+.banner-text {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  min-width: 0;
+}
+.banner-text h2 {
+  margin: 0;
+  font-size: inherit;
+}
+/* On the tint, the message takes the ink rather than the gray. */
+.banner-text p {
+  margin: 0;
+  color: var(--ink);
+}
+.projects > section + section {
+  margin-top: 1.5rem;
+}
+.projects h3 {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+.data-table th {
+  height: 2.25rem;
+  padding: 0 1rem;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 400;
+  text-align: start;
+  white-space: nowrap;
+}
+.data-table td {
+  height: 2.75rem;
+  padding: 0.375rem 1rem;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+.data-table td:first-child {
+  white-space: normal;
+}
+.data-table tbody tr:hover td {
+  background: var(--panel);
+}
+.projects .data-table th:last-child {
+  width: 14rem;
+}
+.projects .data-table td:last-child {
+  color: var(--muted);
+}
+.board-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.board-link:hover {
+  text-decoration: underline;
+}
+.board-swatch {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 3px;
+}
+/* Users: the directory beside the create form; they stack when the table
+   would no longer fit, and the table then scrolls inside its frame. */
+.users-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21.25rem;
+  align-items: start;
+  gap: 1.5rem;
+}
+.users-directory {
+  min-width: 0;
+}
+.users .data-table {
+  min-width: 40rem;
+}
+.users .data-table td {
+  height: 3.25rem;
+}
+.person-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 11rem;
+}
+.person-cell .person-avatar {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.6875rem;
+}
+.person-cell b,
+.person-cell span:not(.person-avatar) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.person-cell b {
+  font-weight: 500;
+}
+.person-cell span:not(.person-avatar) {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+/* Verification and account status always carry their words. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+.state .icon {
+  color: var(--muted);
+}
+.state.verified .icon {
+  color: var(--accent);
+}
+.chip-ok,
+.chip-blocked {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip-blocked {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.125rem;
+}
+.page .quiet {
+  padding: 0 0.5rem;
+  background: transparent;
+  color: var(--accent);
+}
+.page .quiet.neutral {
+  color: var(--ink);
+}
+.page .quiet.danger {
+  color: var(--danger);
+}
+.page .quiet:hover:not(:disabled) {
+  filter: none;
+  background: var(--accent-soft);
+}
+.page .quiet.danger:hover {
+  background: var(--danger-soft);
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.pager p {
+  margin: 0 auto 0 0;
+}
+.users .card form > button {
+  width: 100%;
+}
+/* Email. */
+.email .card {
+  max-width: 35rem;
+}
+.email .card + .card {
+  margin-top: 1.25rem;
+}
+.current-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.current-email p {
+  min-width: 0;
+  margin: 0;
+}
+.field-label {
+  display: block;
+  font-size: 0.75rem;
+}
+.current-email b {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.current-email .state {
+  padding: 0.1875rem 0.625rem 0.1875rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.current-email .state.verified {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.card-flow {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+.email .card [role='status'] {
+  margin: 0 0 0.875rem;
+}
+/* The two code forms lay out as one: the field, then both actions in a row. */
+.code-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.875rem 0.5rem;
+}
+.code-entry form {
+  display: contents;
+}
+.code-entry form > :not(button) {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.page input[autocomplete='one-time-code'] {
+  display: block;
+  max-width: 15rem;
+  height: 3rem;
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5em;
+}
+/* Admin dialogs: the content stacks and the actions share the last row. */
+dialog.modal {
+  box-sizing: border-box;
+  width: min(30rem, 92vw);
+  padding: 1.25rem 1.5rem 1.5rem;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 1.5rem 3rem -1rem #10251f66;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+dialog.modal[open] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.875rem 0.5rem;
+}
+dialog.modal > form {
+  display: contents;
+}
+dialog.modal > *,
+dialog.modal > form > * {
+  flex: 1 0 100%;
+  margin: 0;
+}
+dialog.modal > button,
+dialog.modal > form > button {
+  flex: none;
+}
+dialog.modal > h2 {
+  margin: 0;
+}
+.link-field p {
+  margin: 0.375rem 0 0;
+  font-size: 0.75rem;
+}
+/* The one-time link: the address in monospace beside its copy action. */
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.375rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.link-row:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+dialog.modal .link-row input {
+  flex: 1;
+  min-width: 0;
+  height: 1.75rem;
+  min-height: 1.75rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+}
+.link-row form {
+  display: contents;
+}
+dialog.modal .link-row button {
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+}
+.link-row [role='alert'] {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0 0.5rem 0.25rem;
+}
+@media (max-width: 68rem) {
+  .users-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .users .card {
+    max-width: 27rem;
+  }
+}
+/* Phones zoom the page on fields set below 16px. */
+@media (max-width: 48rem) {
+  .page input,
+  dialog.modal input {
+    font-size: 1rem;
+  }
+  .page input[autocomplete='one-time-code'] {
+    font-size: 1.375rem;
+  }
+  .card {
+    padding-inline: 1rem;
+  }
+  .data-table th,
+  .data-table td {
+    padding-inline: 0.75rem;
+  }
+}
+/* Fingers get taller targets than the pointer's 32px. */
+@media (pointer: coarse) {
+  .page button,
+  .page .button,
+  dialog.modal button,
+  dialog.modal .link-row button {
+    min-height: 2.5rem;
+  }
+  .page input,
+  dialog.modal input {
+    height: 2.5rem;
+    min-height: 2.5rem;
+  }
+  .page input[autocomplete='one-time-code'] {
+    height: 3rem;
+  }
+  .board-link {
+    min-height: 2.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  dialog.modal * {
     transition: none !important;
   }
 }

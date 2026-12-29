@@ -86,14 +86,14 @@ export const workspaceBoardsQuery = (workspaceId: string) =>
 export function Projects() {
   const workspaces = useQuery(workspacesQuery);
   return (
-    <section>
+    <section className="projects">
       <h2>Mis proyectos</h2>
       {workspaces.isPending ? (
         <Loading />
       ) : workspaces.isError ? (
         <LoadError error={workspaces.error} what="sus proyectos" />
       ) : workspaces.data.length === 0 ? (
-        <p>Aún no tiene proyectos asignados.</p>
+        <p className="empty-note">Aún no tiene proyectos asignados.</p>
       ) : (
         workspaces.data.map((w) => (
           <Workspace key={w.id} id={w.id} name={w.name} />
@@ -113,17 +113,40 @@ function Workspace({ id, name }: { id: string; name: string }) {
       ) : boards.isError ? (
         <LoadError error={boards.error} what="los tableros" />
       ) : boards.data.length === 0 ? (
-        <p>Este espacio de trabajo no tiene tableros.</p>
+        <p className="empty-note">Este espacio de trabajo no tiene tableros.</p>
       ) : (
-        <ul>
-          {boards.data.map((b) => (
-            <li key={b.id}>
-              <Link to="/boards/$boardId" params={{ boardId: b.id }}>
-                {b.name}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="table-wrap">
+          <table className="data-table" aria-labelledby={heading}>
+            <thead>
+              <tr>
+                <th scope="col">Tablero</th>
+                <th scope="col">Visibilidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {boards.data.map((b) => (
+                <tr key={b.id}>
+                  <td>
+                    <Link
+                      className="board-link"
+                      to="/boards/$boardId"
+                      params={{ boardId: b.id }}
+                    >
+                      {/* The same swatch the sidebar gives this board. */}
+                      <span
+                        className="board-swatch"
+                        style={{ background: paletteColor(b.id) }}
+                        aria-hidden="true"
+                      />
+                      {b.name}
+                    </Link>
+                  </td>
+                  <td>{b.visibility === 'private' ? 'Privado' : 'Empresa'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
