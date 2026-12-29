@@ -501,7 +501,12 @@ export function EditableCell(props: Omit<EditorProps, 'onClose'>) {
     }
   }, [editing]);
   const value = (
-    <CellValue column={column} value={item.values[column.id]} people={people} />
+    <CellValue
+      column={column}
+      value={item.values[column.id]}
+      people={people}
+      itemId={item.id}
+    />
   );
   if (column.type === 'files') return value;
   if (editing)

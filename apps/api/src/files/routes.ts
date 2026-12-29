@@ -8,6 +8,7 @@ import {
   filePageSchema,
   fileSchema,
   fileUploadSchema,
+  MAX_FILES_PER_PARENT,
   type BoardAction,
 } from '@gab/shared';
 import { Router } from 'express';
@@ -31,8 +32,7 @@ import type { FileStorage } from './storage.js';
 
 export type DiscardObjects = (keys: string[]) => Promise<void>;
 
-// Each item and each comment holds at most this many files, pending or ready.
-export const MAX_FILES_PER_PARENT = 20;
+export { MAX_FILES_PER_PARENT };
 // A comment deletion may discard dozens of objects: bound concurrent removals.
 const REMOVAL_CONCURRENCY = 5;
 

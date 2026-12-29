@@ -140,6 +140,9 @@ export function boardHandlers({
     http.get('*/v1/boards/:boardId/groups', () => page(groups)),
     http.get('*/v1/boards/:boardId/columns', () => page(columns)),
     http.get('*/v1/boards/:boardId/people', () => page(roster)),
+    // No files by default: files column cells and the item panel list them.
+    http.get('*/v1/items/:itemId/files', () => page([])),
+    http.get('*/v1/comments/:commentId/files', () => page([])),
     http.get('*/v1/boards/:boardId/items', ({ request }) => {
       requests.push(request.url);
       const query = new URL(request.url).searchParams;
@@ -202,6 +205,7 @@ export function taskHandlers({
         : HttpResponse.json({ code: 'NOT_FOUND' }, { status: 404 }),
     ),
     http.get('*/v1/items/:itemId/activity', () => page([])),
+    http.get('*/v1/items/:itemId/comments', () => page([])),
     http.patch(
       '*/v1/items/:itemId/columns/:columnId',
       async ({ request, params }) => {

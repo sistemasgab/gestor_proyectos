@@ -13,6 +13,8 @@ export const fileNameSchema = z
     (name) => !/[/\\\u0000-\u001f\u007f]/.test(name),
     'Path separators and control characters are not allowed',
   );
+// Each item and each comment holds at most this many files, pending or ready.
+export const MAX_FILES_PER_PARENT = 20;
 export const fileMimeTypeSchema = z.enum(ALLOWED_FILE_MIME_TYPES);
 export const fileSizeSchema = z.int().min(1).max(MAX_FILE_SIZE_BYTES);
 
