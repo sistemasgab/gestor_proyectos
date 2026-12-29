@@ -1,7 +1,14 @@
 import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { z } from 'zod';
 import { itemFiltersSchema, type ItemFilter } from '@gab/shared';
-import { formatDate, settingsOf, UNKNOWN_PERSON, type Column } from './cells';
+import {
+  fillStyle,
+  formatDate,
+  settingsOf,
+  UNKNOWN_PERSON,
+  type Column,
+} from './cells';
+import { FilterIcon, PlusIcon, SearchIcon, TrashIcon } from './icons';
 
 // Board search params. `filter` is kept parsed: the router writes it to the
 // URL as the JSON array of clauses the API takes in its `filter` query.
@@ -74,7 +81,8 @@ const opsFor = (column: Column): Op[] => {
 export const filterable = (columns: Column[]) =>
   columns.filter((column) => opsFor(column).length > 0);
 
-type Option = { id: string; label: string };
+// `color` is set for status labels, whose chips keep the label color.
+type Option = { id: string; label: string; color?: string };
 function choices(
   column: Column,
   people: ReadonlyMap<string, string>,
@@ -84,6 +92,7 @@ function choices(
       return (settingsOf(column, 'status')?.labels ?? []).map((l) => ({
         id: l.id,
         label: l.name,
+        color: l.color,
       }));
     case 'dropdown':
       return settingsOf(column, 'dropdown')?.options ?? [];
@@ -97,6 +106,37 @@ function choices(
   }
 }
 
+// The values of a clause as shown to the user, one entry per value.
+function filterValues(
+  clause: ItemFilter,
+  column: Column | undefined,
+  people: ReadonlyMap<string, string>,
+): { label: string; color?: string }[] {
+  switch (clause.op) {
+    case 'any_of': {
+      const options = column ? choices(column, people) : [];
+      return clause.value.map(
+        (id) =>
+          options.find((o) => o.id === id) ?? {
+            label: column?.type === 'people' ? UNKNOWN_PERSON : id,
+          },
+      );
+    }
+    case 'contains':
+      return [{ label: '«' + clause.value + '»' }];
+    case 'on':
+    case 'before':
+    case 'after':
+      return [{ label: formatDate(clause.value) }];
+    case 'eq':
+    case 'lt':
+    case 'gt':
+      return [{ label: String(clause.value) }];
+    default:
+      return [];
+  }
+}
+
 export function describeFilter(
   clause: ItemFilter,
   columns: Column[],
@@ -105,29 +145,11 @@ export function describeFilter(
   const column = columns.find((c) => c.id === clause.columnId);
   const subject =
     (column?.title ?? 'Columna no disponible') + ' ' + OP_LABELS[clause.op];
-  switch (clause.op) {
-    case 'any_of': {
-      const options = column ? choices(column, people) : [];
-      const names = clause.value.map(
-        (id) =>
-          options.find((o) => o.id === id)?.label ??
-          (column?.type === 'people' ? UNKNOWN_PERSON : id),
-      );
-      return subject + ': ' + names.join(', ');
-    }
-    case 'contains':
-      return subject + ' «' + clause.value + '»';
-    case 'on':
-    case 'before':
-    case 'after':
-      return subject + ' ' + formatDate(clause.value);
-    case 'eq':
-    case 'lt':
-    case 'gt':
-      return subject + ' ' + String(clause.value);
-    default:
-      return subject;
-  }
+  const labels = filterValues(clause, column, people).map((v) => v.label);
+  if (labels.length === 0) return subject;
+  return clause.op === 'any_of'
+    ? subject + ': ' + labels.join(', ')
+    : subject + ' ' + labels[0];
 }
 
 export function FilterBar({
@@ -145,6 +167,9 @@ export function FilterBar({
   onChange: (next: BoardSearch) => void;
 }) {
   const clauses = search.filter ?? [];
+  const ids = { panel: useId(), title: useId() };
+  // The panel starts open on a link that already carries filters.
+  const [open, setOpen] = useState(clauses.length > 0);
   const [adding, setAdding] = useState(false);
   // Bumped by "Quitar filtros" to drop a search still being typed, even when
   // the URL search itself does not change.
@@ -155,6 +180,11 @@ export function FilterBar({
   const clear = () => {
     setResets(resets + 1);
     onChange({});
+  };
+  const togglePanel = () => {
+    // With nothing to list, the panel opens on a new clause.
+    setAdding(!open && clauses.length === 0);
+    setOpen(!open);
   };
   return (
     <div
@@ -170,20 +200,31 @@ export function FilterBar({
         />
         <button
           type="button"
-          className="secondary"
-          disabled={full}
-          aria-expanded={adding}
-          onClick={() => setAdding(!adding)}
+          className={
+            open || clauses.length > 0 ? 'tool-button selected' : 'tool-button'
+          }
+          aria-expanded={open}
+          aria-controls={open ? ids.panel : undefined}
+          onClick={togglePanel}
         >
-          Agregar filtro
+          <FilterIcon />
+          Filtrar
+          {clauses.length > 0 && (
+            <>
+              <span aria-hidden="true"> / {clauses.length}</span>
+              <span className="sr-only">
+                , {clauses.length}{' '}
+                {clauses.length === 1 ? 'filtro activo' : 'filtros activos'}
+              </span>
+            </>
+          )}
         </button>
         {(clauses.length > 0 || search.q) && (
-          <button type="button" className="secondary" onClick={clear}>
+          <button type="button" className="tool-button" onClick={clear}>
             Quitar filtros
           </button>
         )}
       </div>
-      {full && <small>Máximo {MAX_FILTERS} filtros.</small>}
       {invalid && (
         <div role="alert" className="filter-invalid">
           <p>Algunos filtros ya no son válidos.</p>
@@ -192,36 +233,90 @@ export function FilterBar({
           </button>
         </div>
       )}
-      {adding && !full && (
-        <FilterBuilder
-          columns={filterable(columns)}
-          people={people}
-          onCancel={() => setAdding(false)}
-          onAdd={(clause) => {
-            setAdding(false);
-            setFilter([...clauses, clause]);
-          }}
-        />
-      )}
-      {clauses.length > 0 && (
-        <ul className="filter-chips" aria-label="Filtros activos">
-          {clauses.map((clause, n) => {
-            const text = describeFilter(clause, columns, people);
-            return (
-              <li key={n} className="filter-chip">
-                <span>{text}</span>
-                <button
-                  type="button"
-                  className="secondary"
-                  aria-label={'Quitar filtro «' + text + '»'}
-                  onClick={() => setFilter(clauses.filter((_, i) => i !== n))}
-                >
-                  <span aria-hidden="true">×</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      {open && (
+        <div
+          id={ids.panel}
+          role="group"
+          aria-labelledby={ids.title}
+          className="filter-panel"
+        >
+          <p id={ids.title} className="filter-title">
+            Filtros
+          </p>
+          {clauses.length > 0 && (
+            <ul className="filter-list" aria-label="Filtros activos">
+              {clauses.map((clause, n) => {
+                const column = columns.find((c) => c.id === clause.columnId);
+                const text = describeFilter(clause, columns, people);
+                // Read as one sentence; the parts are its visual layout.
+                return (
+                  <li key={n} className="filter-clause">
+                    <span className="filter-lead" aria-hidden="true">
+                      {n === 0 ? 'Donde' : 'Y'}
+                    </span>
+                    <span className="sr-only">{text}</span>
+                    <span className="filter-part" aria-hidden="true">
+                      {column?.title ?? 'Columna no disponible'}
+                    </span>
+                    <span className="filter-part" aria-hidden="true">
+                      {OP_LABELS[clause.op]}
+                    </span>
+                    <span className="filter-values" aria-hidden="true">
+                      {filterValues(clause, column, people).map((value, i) => (
+                        <span
+                          key={i}
+                          className="filter-value"
+                          style={fillStyle(value.color)}
+                        >
+                          {value.label}
+                        </span>
+                      ))}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={'Quitar filtro «' + text + '»'}
+                      onClick={() =>
+                        setFilter(clauses.filter((_, i) => i !== n))
+                      }
+                    >
+                      <TrashIcon />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {adding && !full && (
+            <FilterBuilder
+              lead={clauses.length === 0 ? 'Donde' : 'Y'}
+              columns={filterable(columns)}
+              people={people}
+              onCancel={() => setAdding(false)}
+              onAdd={(clause) => {
+                setAdding(false);
+                setFilter([...clauses, clause]);
+              }}
+            />
+          )}
+          <div className="filter-foot">
+            <button
+              type="button"
+              className="tool-button"
+              disabled={full}
+              aria-expanded={adding}
+              onClick={() => setAdding(!adding)}
+            >
+              <PlusIcon />
+              Agregar filtro
+            </button>
+            <small>
+              {full
+                ? 'Máximo ' + MAX_FILTERS + ' filtros.'
+                : clauses.length + ' de ' + MAX_FILTERS + ' filtros'}
+            </small>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -254,10 +349,14 @@ function SearchInput({
   }, [draft, value]);
   return (
     <div className="filter-search">
-      <label htmlFor={id}>Buscar tareas</label>
+      <label htmlFor={id} className="sr-only">
+        Buscar tareas
+      </label>
+      <SearchIcon />
       <input
         id={id}
         type="search"
+        placeholder="Buscar tareas"
         maxLength={200}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -267,11 +366,14 @@ function SearchInput({
 }
 
 function FilterBuilder({
+  lead,
   columns,
   people,
   onAdd,
   onCancel,
 }: {
+  // The word that joins this clause to the ones above it.
+  lead: string;
   columns: Column[];
   people: ReadonlyMap<string, string>;
   onAdd: (clause: ItemFilter) => void;
@@ -286,7 +388,8 @@ function FilterBuilder({
   const [text, setText] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState('');
-  if (!column || !op) return <p>No hay columnas para filtrar.</p>;
+  if (!column || !op)
+    return <p className="filter-note">No hay columnas para filtrar.</p>;
   const options = choices(column, people);
   const submit = () => {
     const value =
@@ -309,15 +412,20 @@ function FilterBuilder({
   };
   return (
     <form
-      className="filter-builder"
+      className="filter-clause filter-builder"
       aria-label="Nuevo filtro"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <div>
-        <label htmlFor={ids.column}>Columna</label>
+      <span className="filter-lead" aria-hidden="true">
+        {lead}
+      </span>
+      <div className="filter-field">
+        <label htmlFor={ids.column} className="sr-only">
+          Columna
+        </label>
         <select
           id={ids.column}
           value={columnId}
@@ -335,8 +443,10 @@ function FilterBuilder({
           ))}
         </select>
       </div>
-      <div>
-        <label htmlFor={ids.op}>Condición</label>
+      <div className="filter-field">
+        <label htmlFor={ids.op} className="sr-only">
+          Condición
+        </label>
         <select
           id={ids.op}
           value={op}
@@ -353,13 +463,17 @@ function FilterBuilder({
         </select>
       </div>
       {op === 'any_of' ? (
-        <fieldset className="checklist">
-          <legend>Valores</legend>
+        <fieldset className="filter-options">
+          <legend className="sr-only">Valores</legend>
           {options.length === 0 && <p>No hay opciones disponibles.</p>}
           {options.map((option) => {
             const checked = selected.includes(option.id);
             return (
-              <label key={option.id} className="check">
+              <label
+                key={option.id}
+                className="check filter-value"
+                style={checked ? fillStyle(option.color) : undefined}
+              >
                 <input
                   type="checkbox"
                   checked={checked}
@@ -377,8 +491,10 @@ function FilterBuilder({
           })}
         </fieldset>
       ) : EMPTINESS.includes(op) ? null : (
-        <div>
-          <label htmlFor={ids.value}>Valor</label>
+        <div className="filter-field filter-grow">
+          <label htmlFor={ids.value} className="sr-only">
+            Valor
+          </label>
           <input
             id={ids.value}
             type={
@@ -389,19 +505,20 @@ function FilterBuilder({
                   : 'text'
             }
             step={column.type === 'number' ? 'any' : undefined}
+            placeholder="Valor"
             maxLength={200}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
       <div className="actions">
         <button type="submit">Aplicar filtro</button>
-        <button type="button" className="secondary" onClick={onCancel}>
+        <button type="button" className="tool-button" onClick={onCancel}>
           Cancelar
         </button>
       </div>
+      {error && <p role="alert">{error}</p>}
     </form>
   );
 }

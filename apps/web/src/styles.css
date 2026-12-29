@@ -481,125 +481,572 @@ dialog::backdrop {
 main:has(.board) {
   max-width: 90rem;
 }
-.group {
-  border-inline-start: 4px solid var(--line);
-  padding-inline-start: 1rem;
+/* Board screen. Everything dense lives under .board-view, so the item panel
+   that the same route renders beside it keeps its own scale. */
+.board-view {
+  font-size: 0.8125rem;
+  overflow-wrap: normal;
 }
-.group-head {
+.board-view :focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
+}
+.board-view p {
+  margin: 0;
+}
+.board-view button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: 6px;
+  font-size: inherit;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out;
+}
+.board-view input:not([type='checkbox']),
+.board-view select {
+  width: 100%;
+  min-height: 2rem;
+  height: 2rem;
+  margin: 0;
+  padding: 0 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: inherit;
+  box-shadow: none;
+}
+.board-view input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.board-view input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+/* Phones zoom the page on fields set below 16px. */
+@media (max-width: 48rem) {
+  .board-view input:not([type='checkbox']),
+  .board-view select,
+  .board-view textarea {
+    font-size: 1rem;
+  }
+}
+.board-head h1 {
+  margin: 1rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.board-head p {
+  max-width: 75ch;
+  margin-top: 0.375rem;
+  overflow-wrap: anywhere;
+}
+.board-head .board-banner {
+  width: fit-content;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.view-tabs {
+  display: flex;
+  margin: 1rem 0 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+.view-tabs li {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  height: 2.25rem;
+  /* The underline sits on the strip's hairline. */
+  margin-bottom: -1px;
+  padding: 0 0.75rem;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
 }
-.group-head h2 {
-  margin: 0;
-  min-width: 0;
+.view-tabs [aria-current='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
 }
-.group-head .toggle {
-  padding: 0;
-  min-width: 2.75rem;
-  border-color: transparent;
-}
-/* Board search and filters: wraps at phone width. */
-.filter-bar {
+/* Toolbar: the primary action and the search row share a line, and the
+   filter panel opens under both, aligned with the page. */
+.board-toolbar {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 1.5rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  margin: 0.75rem 0 1.25rem;
+}
+.board-toolbar .new-task {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+  margin-inline-end: 0.5rem;
+}
+.filter-bar {
+  grid-area: 1 / 1 / auto / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 0.75rem;
+}
+.filter-bar > * {
+  grid-column: 1 / -1;
+}
+.filter-bar > .filter-row {
+  grid-column: 2;
 }
 .filter-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 0.375rem;
 }
 .filter-search {
-  flex: 1 1 14rem;
-  max-width: 27rem;
+  position: relative;
+  flex: 0 1 16rem;
+  min-width: 10rem;
+  color: var(--muted);
 }
-.filter-builder {
-  max-width: 27rem;
-  margin: 0;
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.35rem;
-  background: var(--surface);
+.filter-search .icon {
+  position: absolute;
+  inset-inline-start: 0.625rem;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
 }
-.filter-builder select {
-  margin-top: 0.3rem;
+.board-view .filter-search input {
+  padding-inline-start: 2rem;
+  border-color: transparent;
 }
-.filter-builder legend {
+.board-view .filter-search input:hover,
+.board-view .filter-search input:focus,
+.board-view .filter-search input:not(:placeholder-shown) {
+  border-color: var(--line-strong);
+}
+/* Quiet toolbar controls: they tint instead of filling. */
+.board-view .tool-button,
+.board-view .icon-button,
+.board-view .group-toggle,
+.board-view .drag-handle,
+.board-view .load-more {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 400;
+}
+.board-view .tool-button {
+  padding: 0 0.625rem;
+}
+.board-view .tool-button:hover,
+.board-view .icon-button:hover,
+.board-view .group-toggle:hover,
+.board-view .drag-handle:hover,
+.board-view .load-more:hover {
+  filter: none;
+  background: var(--accent-soft);
+}
+.board-view .tool-button.selected {
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
+}
+.board-view .tool-button:disabled {
+  cursor: not-allowed;
+}
+.board-view .icon-button {
+  flex: none;
+  width: 2rem;
+  padding: 0;
+  color: var(--muted);
+}
+.board-view .icon-button:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .filter-invalid {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--danger-soft);
 }
 .filter-invalid p {
   color: inherit;
 }
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
+.filter-panel {
+  display: grid;
+  gap: 0.5rem;
+  width: min(47.5rem, 100%);
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.board-view .filter-title {
+  margin-bottom: 0.25rem;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.filter-list {
+  display: grid;
   gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  max-width: 100%;
-  padding-inline-start: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-}
-.filter-chip button {
-  min-height: 2.25rem;
-  min-width: 2.25rem;
-  padding: 0;
-  border-color: transparent;
-  border-radius: 999px;
-}
-.table-scroll {
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 0.35rem;
-  background: var(--surface);
-}
-.table-scroll table {
-  min-width: 100%;
-  border-collapse: collapse;
-  overflow-wrap: normal;
-}
-.table-scroll th,
-.table-scroll td {
-  padding: 0.5rem 0.75rem;
-  text-align: start;
-  vertical-align: top;
-  border-bottom: 1px solid var(--line);
-  white-space: nowrap;
-}
-.table-scroll tr:last-child td {
-  border-bottom: 0;
-}
-.table-scroll td:first-child {
-  white-space: normal;
-  min-width: 12rem;
-}
-/* Drag-and-drop reorder: drag starts from the handle only, so touch
-   scrolling elsewhere keeps working. */
-.item-name {
-  display: inline-flex;
+/* One clause per line: lead word, column, condition, values, action. The
+   values take the rest and wrap under the selects when the line is narrow. */
+.filter-clause {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
-.drag-handle {
-  min-width: 2.75rem;
+.board-view .filter-builder {
+  max-width: none;
+  margin: 0;
+}
+.filter-lead {
+  flex: none;
+  width: 3rem;
+  color: var(--muted);
+}
+.filter-part,
+.filter-field {
+  flex: 0 1 9.5rem;
+  min-width: 7rem;
+}
+.filter-part,
+.filter-values {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+  box-sizing: border-box;
+  padding: 0 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.filter-values,
+.filter-options,
+.filter-grow {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.filter-values,
+.filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.1875rem 0.25rem;
+}
+.filter-options {
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.filter-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: 4px;
+  background: var(--fill, var(--accent-soft));
+  color: var(--fill-ink, var(--ink));
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+/* A choice stays plain until it is checked. */
+.filter-options .filter-value {
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.filter-options .filter-value:has(:checked) {
+  background: var(--fill, var(--accent-soft));
+  color: var(--fill-ink, var(--ink));
+  font-weight: 500;
+}
+.filter-builder .actions {
+  flex-basis: 100%;
+  gap: 0.375rem;
+  margin: 0;
+  /* Lines the buttons up with the fields, past the lead word. */
+  padding-inline-start: 3.5rem;
+}
+.filter-builder [role='alert'] {
+  flex-basis: 100%;
+  padding-inline-start: 3.5rem;
+}
+.filter-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  /* Optically aligns the button's label with the lead words. */
+  margin-inline-start: -0.625rem;
+}
+.filter-foot small {
+  margin: 0;
+}
+/* Groups: a title in the group color over its table. */
+.board-view .group {
+  margin: 0 0 1.75rem;
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.25rem;
+  border-radius: 6px;
+}
+.group-head h2 {
+  min-width: 0;
+  margin: 0;
+  /* The group color pulled toward the text color, so light stored colors
+     stay readable on the surface in both themes. */
+  color: color-mix(in oklab, var(--group-color) 72%, var(--ink));
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.group-count {
+  flex: none;
+  margin-inline-start: 0.5rem;
+  color: var(--muted);
+}
+.board-view .group-toggle {
+  flex: none;
+  width: 1.75rem;
+  min-height: 1.75rem;
   padding: 0;
-  border-color: transparent;
+  color: var(--group-color);
+}
+.group-toggle .icon {
+  transition: rotate 150ms ease-out;
+}
+.group-toggle[aria-expanded='false'] .icon {
+  rotate: -90deg;
+}
+/* The group's bar runs down the left edge of everything in the group. */
+.group-body {
+  margin-top: 0.25rem;
+  border-block: 1px solid var(--line);
+  border-inline-start: 6px solid var(--group-color);
+  border-radius: 6px 0 0 6px;
+}
+.group-body > p,
+.add-item {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  box-sizing: border-box;
+  padding: 0.25rem 0.75rem;
+}
+.group-body > * + * {
+  border-top: 1px solid var(--line);
+}
+.board-view .load-more {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.25rem;
+  border-radius: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+.board-view .load-more:disabled {
+  cursor: wait;
+}
+/* The table scrolls sideways inside its group; the page never does. */
+.table-scroll {
+  overflow-x: auto;
+}
+.board-table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.board-table th,
+.board-table td {
+  height: 2.25rem;
+  padding: 0;
+  border-inline-end: 1px solid var(--line);
+  text-align: center;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.board-table th {
+  padding: 0 0.75rem;
+  color: var(--muted);
+  font-weight: 400;
+  vertical-align: middle;
+}
+.board-table td {
+  /* A stacking context of its own, so a status fill can sit behind the
+     cell's content and still cover the whole cell. */
+  position: relative;
+  z-index: 0;
+  min-width: 7rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.board-table td:first-child {
+  min-width: 14rem;
+  text-align: start;
+}
+.board-table tbody tr:hover td {
+  background: var(--panel);
+}
+.cell-value,
+.board-view .cell-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+}
+.board-view .cell-button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: inherit;
+}
+.board-view .cell-button:hover {
+  filter: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.board-view .cell-button:focus-visible {
+  outline-offset: -2px;
+}
+.board-table .clip {
+  max-width: 16rem;
+}
+/* Status: the label color fills the cell edge to edge. The text color comes
+   with it, picked to reach 4.5:1 on that fill. */
+.board-table .status-filled {
+  color: var(--fill-ink);
+  font-weight: 500;
+}
+.board-table .status-filled::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--fill);
+}
+.board-table .status-filled .swatch {
+  display: none;
+}
+.board-view .cell-button:hover .status-filled::before {
+  filter: brightness(0.93);
+}
+/* Two tones, so the ring shows on any fill. */
+.board-view .cell-button:has(.status-filled):focus-visible {
+  outline-color: var(--surface);
+  box-shadow: inset 0 0 0 4px var(--ink);
+}
+/* People: one avatar each, drawn from the initials; the names stay in the
+   text for assistive technology and as the tooltip. */
+.board-table .people {
+  display: inline-flex;
+  align-items: center;
+}
+.board-table .person {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--fill, var(--line));
+  box-shadow: 0 0 0 1.5px var(--surface);
+  color: var(--fill-ink, var(--ink));
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+.board-table .person + .person {
+  margin-inline-start: -0.25rem;
+}
+.board-table .person::before {
+  content: attr(data-initials);
+}
+.board-table .person-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Past the fourth, a person keeps the name but draws no avatar. */
+.board-table .person:nth-child(n + 5) {
+  width: 0;
+  height: 0;
+  margin: 0;
+  box-shadow: none;
+}
+.board-table .person:nth-child(n + 5)::before {
+  content: none;
+}
+.board-table .people[data-more]::after {
+  content: attr(data-more);
+  margin-inline-start: 0.375rem;
+  color: var(--muted);
+}
+/* Name cell: the drag handle, then the link that opens the task. */
+.item-name {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-height: 2.25rem;
+  padding-inline: 0.25rem 0.75rem;
+}
+.item-name a {
+  min-width: 0;
+  max-width: 28rem;
+  overflow: hidden;
+  /* Without a handle (read-only rows) the name keeps the cell's inset. */
+  padding-inline-start: 0.5rem;
+  color: var(--ink);
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+.item-name .drag-handle + a {
+  padding-inline-start: 0;
+}
+.item-name a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.board-view .drag-handle {
+  flex: none;
+  width: 1.5rem;
+  min-height: 1.75rem;
+  padding: 0;
   color: var(--muted);
   cursor: grab;
   touch-action: none;
@@ -607,6 +1054,125 @@ main:has(.board) {
 .drag-handle:active {
   cursor: grabbing;
 }
+/* Where a pointer can hover, handles wait for their row or group title. */
+@media (hover: hover) {
+  .board-view .drag-handle {
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+  }
+  .board-table tr:hover .drag-handle,
+  .group-head:hover .drag-handle,
+  .board-view .drag-handle:focus-visible,
+  .board-view .dragging .drag-handle {
+    opacity: 1;
+  }
+}
+/* Inline editors open in the cell, on the plain surface. */
+.cell-editing {
+  padding: 0.25rem;
+  text-align: start;
+}
+.cell-editing .editor {
+  gap: 0.375rem;
+}
+.cell-editing textarea {
+  min-height: 5rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 6px;
+  font-size: inherit;
+}
+.cell-editing fieldset.checklist {
+  padding: 0.25rem 0.375rem;
+}
+.cell-editing .actions {
+  gap: 0.375rem;
+}
+/* New task and new group reuse the shared form, laid out as one row. */
+.add-item {
+  gap: 0.5rem;
+  color: var(--muted);
+}
+.board-view .add-item form,
+.board-view .add-group form {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  max-width: none;
+  margin: 0;
+}
+.add-item form > div,
+.add-group form > div {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+.add-item label,
+.add-group label {
+  flex: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+.board-view .add-item input,
+.board-view .add-group input {
+  flex: 1 1 8rem;
+  width: auto;
+  min-height: 1.75rem;
+  height: 1.75rem;
+}
+.board-view .add-item input {
+  max-width: 28rem;
+  border-color: transparent;
+  background: transparent;
+}
+.board-view .add-item input:hover,
+.board-view .add-item input:focus {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.add-item small,
+.add-group small,
+.add-item [role='alert'],
+.add-group [role='alert'] {
+  flex-basis: 100%;
+  margin: 0;
+}
+.board-view .add-item button,
+.board-view .add-group button {
+  min-height: 1.75rem;
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+}
+.board-view .add-item button:hover,
+.board-view .add-group button:hover {
+  filter: none;
+  background: var(--accent-soft);
+}
+.add-group {
+  max-width: 34rem;
+}
+.board-view .add-group input {
+  max-width: 18rem;
+}
+.board-empty {
+  max-width: 44ch;
+  margin: 0 0 1.75rem;
+}
+.board-view .board-empty p + p {
+  margin-top: 0.375rem;
+}
+.board-view .board-empty-title {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+/* Drag-and-drop reorder: drag starts from the handle only, so touch
+   scrolling elsewhere keeps working. */
 .board .dragging {
   position: relative;
   z-index: 1;
@@ -620,7 +1186,9 @@ main:has(.board) {
 }
 @media (prefers-reduced-motion: reduce) {
   .board .group,
-  .board tbody tr {
+  .board tbody tr,
+  .board-view button,
+  .board-view .icon {
     transition: none !important;
   }
 }
@@ -653,20 +1221,6 @@ textarea {
 }
 textarea {
   resize: vertical;
-}
-.cell-button {
-  background: transparent;
-  color: var(--ink);
-  font-weight: inherit;
-  text-align: start;
-  width: 100%;
-  min-height: 2.25rem;
-  padding: 0.25rem 0.4rem;
-  border: 1px dashed transparent;
-}
-.cell-button:hover {
-  filter: none;
-  border-color: var(--line);
 }
 .editor {
   display: grid;

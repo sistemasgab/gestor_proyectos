@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { z } from 'zod';
 import {
   columnSettingsSchemas,
@@ -52,6 +52,64 @@ export function formatNumber(
 }
 const list = (parts: string[]) => (parts.length ? parts.join(', ') : EMPTY);
 
+// Text colors for a fill whose color comes from stored data. They are fixed
+// values, not theme tokens: such a fill looks the same in light and dark.
+const ON_FILL = ['#fff', '#172a24', '#000'];
+const MIN_CONTRAST = 4.5;
+// WCAG relative luminance of a hex color; undefined for any other notation.
+function luminance(color: string) {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())?.[1];
+  if (!hex) return undefined;
+  const digits = hex.length === 3 ? [...hex].map((d) => d + d).join('') : hex;
+  const [r, g, b] = [0, 2, 4].map((at) => {
+    const channel = parseInt(digits.slice(at, at + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+// The first of white, ink and black that reaches 4.5:1 on the fill (black
+// always does where white does not); undefined when the fill cannot be
+// measured, so callers do not paint text on it.
+export function readableOn(fill: string) {
+  const background = luminance(fill);
+  if (background === undefined) return undefined;
+  return ON_FILL.find((text) => {
+    const foreground = luminance(text)!;
+    return (
+      (Math.max(background, foreground) + 0.05) /
+        (Math.min(background, foreground) + 0.05) >=
+      MIN_CONTRAST
+    );
+  });
+}
+// Custom properties for an element filled with a stored color.
+export function fillStyle(color: string | null | undefined) {
+  const ink = color ? readableOn(color) : undefined;
+  return ink
+    ? ({ '--fill': color, '--fill-ink': ink } as CSSProperties)
+    : undefined;
+}
+
+// The design palette, for groups and people that carry no color of their own:
+// each id always gets the same one.
+const PALETTE = ['#2f6fb7', '#7b4fa6', '#b4610b', '#1f8a5b', '#c0392f'];
+export function paletteColor(id: string) {
+  let sum = 0;
+  for (const char of id) sum += char.charCodeAt(0);
+  return PALETTE[sum % PALETTE.length]!;
+}
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
+// Avatars a table cell shows before summarizing the rest as "+n".
+const MAX_AVATARS = 4;
+
 export function CellValue({
   column,
   value,
@@ -84,25 +142,58 @@ export function CellValue({
       const label = settingsOf(column, 'status')?.labels.find(
         (l) => l.id === labelId,
       );
-      return label ? (
-        <span className="chip">
+      if (!label) return EMPTY;
+      // The board table fills the whole cell with the label color; elsewhere
+      // the swatch carries it.
+      const fill = fillStyle(label.color);
+      return (
+        <span
+          className={fill ? 'chip status status-filled' : 'chip status'}
+          style={fill}
+        >
           <span
             className="swatch"
             aria-hidden="true"
             style={{ background: label.color }}
           />
-          {label.name}
+          <span className="status-label">{label.name}</span>
         </span>
-      ) : (
-        EMPTY
       );
     }
-    case 'people':
-      return list(
-        (valueOf('people', value)?.userIds ?? []).map(
-          (id) => people.get(id) ?? UNKNOWN_PERSON,
-        ),
+    case 'people': {
+      const userIds = valueOf('people', value)?.userIds ?? [];
+      if (userIds.length === 0) return EMPTY;
+      // The names stay in the text, so they read the same everywhere; the
+      // board table draws each person as an avatar from `data-initials`.
+      return (
+        <span
+          className="people"
+          data-more={
+            userIds.length > MAX_AVATARS
+              ? '+' + (userIds.length - MAX_AVATARS)
+              : undefined
+          }
+        >
+          {userIds.map((id, n) => {
+            const name = people.get(id);
+            return (
+              <span
+                key={id}
+                className="person"
+                title={name ?? UNKNOWN_PERSON}
+                data-initials={name ? initials(name) : '?'}
+                style={name ? fillStyle(paletteColor(id)) : undefined}
+              >
+                <span className="person-name">
+                  {name ?? UNKNOWN_PERSON}
+                  {n < userIds.length - 1 && ', '}
+                </span>
+              </span>
+            );
+          })}
+        </span>
       );
+    }
     case 'date': {
       const date = valueOf('date', value)?.date;
       return date ? formatDate(date) : EMPTY;

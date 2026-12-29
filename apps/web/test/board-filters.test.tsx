@@ -42,7 +42,14 @@ const toolbar = () =>
 // Adds one clause through the builder; `value` fills the per-type editor.
 async function addFilter(column: string, op: string, value?: () => unknown) {
   const bar = await toolbar();
-  fireEvent.click(within(bar).getByRole('button', { name: 'Agregar filtro' }));
+  // The builder lives in the filter panel, which opens on a new clause when
+  // there are no filters yet.
+  const toggle = within(bar).getByRole('button', { name: /^Filtrar/ });
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  if (!within(bar).queryByLabelText('Columna'))
+    fireEvent.click(
+      within(bar).getByRole('button', { name: 'Agregar filtro' }),
+    );
   fireEvent.change(await within(bar).findByLabelText('Columna'), {
     target: { value: column },
   });
@@ -134,6 +141,52 @@ it('limits the builder to 10 clauses', async () => {
     ).disabled,
   ).toBe(true);
   within(bar).getByText('Máximo 10 filtros.');
+});
+
+it('counts the active filters on the toggle and lists them in the panel', async () => {
+  boardHandlers();
+  open(boardPath);
+  const bar = await toolbar();
+  const toggle = within(bar).getByRole('button', { name: 'Filtrar' });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle.classList.contains('selected')).toBe(false);
+  expect(within(bar).queryByRole('group', { name: 'Filtros' })).toBeNull();
+
+  fireEvent.click(toggle);
+  const panel = within(bar).getByRole('group', { name: 'Filtros' });
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(toggle.getAttribute('aria-controls')).toBe(panel.id);
+  expect(toggle.classList.contains('selected')).toBe(true);
+  within(panel).getByText('0 de 10 filtros');
+  // With nothing to list, the panel starts on a new clause.
+  within(panel).getByRole('form', { name: 'Nuevo filtro' });
+
+  await addFilter(ids.status, 'any_of', () => check('Listo'));
+  await addFilter(ids.text, 'is_empty');
+  await within(panel).findByText('2 de 10 filtros');
+  const active = within(bar).getByRole('button', {
+    name: 'Filtrar, 2 filtros activos',
+  });
+  expect(active.textContent).toBe('Filtrar / 2, 2 filtros activos');
+  const rows = within(
+    within(panel).getByRole('list', { name: 'Filtros activos' }),
+  ).getAllByRole('listitem');
+  expect(rows.map((row) => row.firstElementChild!.textContent)).toEqual([
+    'Donde',
+    'Y',
+  ]);
+  // A status value keeps its label color, with readable text.
+  const chip = within(rows[0]!).getByText('Listo', {
+    selector: '.filter-value',
+  });
+  expect(chip.style.getPropertyValue('--fill')).toBe('#00c875');
+  expect(chip.style.getPropertyValue('--fill-ink')).toBe('#172a24');
+
+  // Closing the panel keeps the filters and the selected state.
+  fireEvent.click(active);
+  expect(within(bar).queryByRole('group', { name: 'Filtros' })).toBeNull();
+  expect(active.getAttribute('aria-expanded')).toBe('false');
+  expect(active.classList.contains('selected')).toBe(true);
 });
 
 it.each([

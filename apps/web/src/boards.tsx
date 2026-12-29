@@ -1,4 +1,12 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import {
   queryOptions,
@@ -32,10 +40,11 @@ import {
   session,
   useIdempotentAction,
 } from './api';
-import { CellValue, type Column } from './cells';
+import { CellValue, paletteColor, type Column } from './cells';
 import { EditableCell, type Item } from './editors';
 import { Form, UserMessage } from './forms';
 import { FilterBar, type BoardSearch } from './filters';
+import { ChevronDownIcon, PlusIcon, TableIcon } from './icons';
 import { boardKey, groupItemsKey } from './keys';
 import {
   BoardReorder,
@@ -207,6 +216,18 @@ export function Board({
   const filter = search.filter && JSON.stringify(search.filter);
   // The filter (as sent) the API last rejected with a 400.
   const [rejected, setRejected] = useState<string>();
+  // Tasks loaded per group, reported only by expanded groups showing their
+  // unfiltered rows: the board is empty once every group reports none.
+  const [counts, setCounts] = useState<Record<string, number | undefined>>({});
+  const reportCount = useCallback(
+    (groupId: string, count: number | undefined) =>
+      setCounts((known) =>
+        known[groupId] === count ? known : { ...known, [groupId]: count },
+      ),
+    [],
+  );
+  // The group whose "Nueva tarea" field the toolbar button last asked for.
+  const [addFocus, setAddFocus] = useState({ groupId: '', request: 0 });
   const failed = [detail, groups, columns, people].find((q) => q.isError);
   if (failed && unavailable(failed.error))
     return (
@@ -229,55 +250,109 @@ export function Board({
   // Archived boards (or boards in an archived workspace) are read-only, even for owners.
   const archived = detail.data.archived;
   const can = new Set(archived ? [] : detail.data.capabilities);
+  const canEdit = can.has('item.write');
+  const canGroup = can.has('group.write');
+  const empty =
+    groups.data.length > 0 && groups.data.every((g) => counts[g.id] === 0);
+  // Reuses the add-task form of the first expanded group, expanding the first
+  // group when all of them are collapsed.
+  const newTask = () => {
+    const target =
+      groups.data.find((g) => !collapsed.has(g.id)) ?? groups.data[0];
+    if (!target) return;
+    if (collapsed.has(target.id)) toggle(target.id);
+    setAddFocus({ groupId: target.id, request: addFocus.request + 1 });
+  };
   return (
     <div className="board">
-      <h1>{detail.data.name}</h1>
-      {detail.data.description && <p>{detail.data.description}</p>}
-      {archived && <p>Este tablero está archivado; solo puede consultarlo.</p>}
-      <FilterBar
-        search={search}
-        columns={columns.data}
-        people={people.data}
-        invalid={filter !== undefined && rejected === filter}
-        onChange={(next) =>
-          void navigate({
-            to: '.',
-            search: {
-              ...(next.q && { q: next.q }),
-              ...(next.filter && { filter: next.filter }),
-            },
-            replace: true,
-          })
-        }
-      />
-      {groups.data.length === 0 ? (
-        <p>Este tablero aún no tiene grupos.</p>
-      ) : (
-        <BoardReorder
-          boardId={boardId}
-          view={{ q: search.q, filter }}
-          groups={groups.data}
-        >
-          {groups.data.map((group) => (
-            <GroupSection
-              key={group.id}
-              path={path}
-              boardId={boardId}
-              group={group}
-              columns={columns.data}
-              people={people.data}
-              canEdit={can.has('item.write')}
-              canMove={can.has('group.write')}
-              search={search}
-              filter={filter}
-              onRejected={() => setRejected(filter)}
-              collapsed={collapsed.has(group.id)}
-              onToggle={() => toggle(group.id)}
-            />
-          ))}
-        </BoardReorder>
-      )}
-      {can.has('group.write') && <NewGroup path={path} boardId={boardId} />}
+      <div className="board-view">
+        <header className="board-head">
+          <h1>{detail.data.name}</h1>
+          {detail.data.description && <p>{detail.data.description}</p>}
+          {archived && (
+            <p className="board-banner">
+              Este tablero está archivado; solo puede consultarlo.
+            </p>
+          )}
+        </header>
+        {/* The only view there is: shown as current, with nothing to switch. */}
+        <ul className="view-tabs" aria-label="Vistas del tablero">
+          <li aria-current="true">
+            <TableIcon />
+            Tabla principal
+          </li>
+        </ul>
+        <div className="board-toolbar">
+          {canEdit && groups.data.length > 0 && (
+            <button type="button" className="new-task" onClick={newTask}>
+              Nueva tarea
+            </button>
+          )}
+          <FilterBar
+            search={search}
+            columns={columns.data}
+            people={people.data}
+            invalid={filter !== undefined && rejected === filter}
+            onChange={(next) =>
+              void navigate({
+                to: '.',
+                search: {
+                  ...(next.q && { q: next.q }),
+                  ...(next.filter && { filter: next.filter }),
+                },
+                replace: true,
+              })
+            }
+          />
+        </div>
+        {groups.data.length > 0 && (
+          <BoardReorder
+            boardId={boardId}
+            view={{ q: search.q, filter }}
+            groups={groups.data}
+          >
+            {groups.data.map((group) => (
+              <GroupSection
+                key={group.id}
+                path={path}
+                boardId={boardId}
+                group={group}
+                columns={columns.data}
+                people={people.data}
+                canEdit={canEdit}
+                canMove={canGroup}
+                search={search}
+                filter={filter}
+                onRejected={() => setRejected(filter)}
+                onCount={reportCount}
+                collapsed={collapsed.has(group.id)}
+                onToggle={() => toggle(group.id)}
+                focusAdd={addFocus.groupId === group.id ? addFocus.request : 0}
+              />
+            ))}
+          </BoardReorder>
+        )}
+        {groups.data.length === 0 ? (
+          <div className="board-empty">
+            <p className="board-empty-title">Este tablero está vacío</p>
+            <p>Este tablero aún no tiene grupos.</p>
+            {canGroup && <p>Agregue el primer grupo en «Nuevo grupo».</p>}
+          </div>
+        ) : (
+          empty && (
+            <div className="board-empty">
+              <p className="board-empty-title">Este tablero está vacío</p>
+              {canEdit && (
+                <p>
+                  Escriba su primera tarea en «Nueva tarea» y pulse «Agregar
+                  tarea».
+                </p>
+              )}
+            </div>
+          )
+        )}
+        {canGroup && <NewGroup path={path} boardId={boardId} />}
+      </div>
       {/* The item panel route renders over the board. */}
       <Outlet />
     </div>
@@ -288,24 +363,28 @@ function NewGroup({ path, boardId }: { path: string; boardId: string }) {
   const client = useQueryClient();
   const run = useIdempotentAction();
   return (
-    <Form
-      keys={['groupName']}
-      submit="Agregar grupo"
-      clearOnSuccess
-      onSubmit={async ({ groupName }) => {
-        const body = { name: groupName };
-        await run(body, (idempotencyKey) =>
-          postJson(path + '/groups', body, groupSchema, {
-            idempotencyKey,
-          }).catch((e: unknown) => {
-            throw new UserMessage(describe(e, 'No se pudo agregar el grupo.'));
-          }),
-        );
-        await client.invalidateQueries({
-          queryKey: [...boardKey(boardId), 'groups'],
-        });
-      }}
-    />
+    <div className="add-group">
+      <Form
+        keys={['groupName']}
+        submit="Agregar grupo"
+        clearOnSuccess
+        onSubmit={async ({ groupName }) => {
+          const body = { name: groupName };
+          await run(body, (idempotencyKey) =>
+            postJson(path + '/groups', body, groupSchema, {
+              idempotencyKey,
+            }).catch((e: unknown) => {
+              throw new UserMessage(
+                describe(e, 'No se pudo agregar el grupo.'),
+              );
+            }),
+          );
+          await client.invalidateQueries({
+            queryKey: [...boardKey(boardId), 'groups'],
+          });
+        }}
+      />
+    </div>
   );
 }
 
@@ -320,8 +399,10 @@ function GroupSection({
   search,
   filter,
   onRejected,
+  onCount,
   collapsed,
   onToggle,
+  focusAdd,
 }: {
   path: string;
   boardId: string;
@@ -334,8 +415,13 @@ function GroupSection({
   // `search.filter` as sent to the API (JSON).
   filter: string | undefined;
   onRejected: () => void;
+  // The loaded task count, or undefined while it says nothing about the group
+  // (collapsed, loading, failed or filtered).
+  onCount: (groupId: string, count: number | undefined) => void;
   collapsed: boolean;
   onToggle: () => void;
+  // Changes (to a non-zero value) to move focus to this group's new task field.
+  focusAdd: number;
 }) {
   const heading = useId();
   const body = useId();
@@ -372,6 +458,13 @@ function GroupSection({
     () => items.data?.pages.flatMap((p) => p.items) ?? [],
     [items.data],
   );
+  const loaded = !collapsed && items.isSuccess;
+  const count = loaded && !filtered ? rows.length : undefined;
+  useEffect(() => onCount(group.id, count), [onCount, group.id, count]);
+  const addRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusAdd) addRow.current?.querySelector('input')?.focus();
+  }, [focusAdd]);
   const { setNode, style, isDragging, handle, setZone, zoneOver } =
     useGroupDrag(group, canMove);
   return (
@@ -379,10 +472,12 @@ function GroupSection({
       ref={setNode}
       aria-labelledby={heading}
       className={isDragging ? 'group dragging' : 'group'}
-      style={{
-        ...style,
-        ...(group.color && { borderInlineStartColor: group.color }),
-      }}
+      style={
+        {
+          ...style,
+          '--group-color': group.color ?? paletteColor(group.id),
+        } as CSSProperties
+      }
     >
       <div
         ref={setZone}
@@ -393,7 +488,7 @@ function GroupSection({
         )}
         <button
           type="button"
-          className="secondary toggle"
+          className="group-toggle"
           aria-expanded={!collapsed}
           aria-controls={body}
           aria-label={
@@ -401,11 +496,23 @@ function GroupSection({
           }
           onClick={onToggle}
         >
-          <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
+          <ChevronDownIcon />
         </button>
         <h2 id={heading}>{group.name}</h2>
+        {loaded && (
+          <span className="group-count">
+            {rows.length === 0
+              ? 'Sin tareas'
+              : // More pages may follow: the loaded rows are a lower bound.
+                rows.length +
+                (items.hasNextPage ? '+' : '') +
+                (rows.length === 1 && !items.hasNextPage
+                  ? ' tarea'
+                  : ' tareas')}
+          </span>
+        )}
       </div>
-      <div id={body} hidden={collapsed}>
+      <div id={body} hidden={collapsed} className="group-body">
         {collapsed ? null : items.isPending ? (
           <Loading />
         ) : rows.length > 0 ? (
@@ -432,7 +539,7 @@ function GroupSection({
         )}
         {!collapsed && items.hasNextPage && (
           <button
-            className="secondary"
+            className="load-more"
             disabled={items.isFetchingNextPage}
             onClick={() => void items.fetchNextPage()}
           >
@@ -440,26 +547,29 @@ function GroupSection({
           </button>
         )}
         {!collapsed && canEdit && (
-          <Form
-            keys={['taskName']}
-            submit="Agregar tarea"
-            clearOnSuccess
-            onSubmit={async ({ taskName }) => {
-              const body = { name: taskName, groupId: group.id };
-              await run(body, (idempotencyKey) =>
-                postJson(path + '/items', body, itemSchema, {
-                  idempotencyKey,
-                }).catch((e: unknown) => {
-                  throw new UserMessage(
-                    describe(e, 'No se pudo agregar la tarea.'),
-                  );
-                }),
-              );
-              await client.invalidateQueries({
-                queryKey: groupItemsKey(boardId, group.id),
-              });
-            }}
-          />
+          <div ref={addRow} className="add-item">
+            <PlusIcon />
+            <Form
+              keys={['taskName']}
+              submit="Agregar tarea"
+              clearOnSuccess
+              onSubmit={async ({ taskName }) => {
+                const body = { name: taskName, groupId: group.id };
+                await run(body, (idempotencyKey) =>
+                  postJson(path + '/items', body, itemSchema, {
+                    idempotencyKey,
+                  }).catch((e: unknown) => {
+                    throw new UserMessage(
+                      describe(e, 'No se pudo agregar la tarea.'),
+                    );
+                  }),
+                );
+                await client.invalidateQueries({
+                  queryKey: groupItemsKey(boardId, group.id),
+                });
+              }}
+            />
+          </div>
         )}
       </div>
     </section>
@@ -495,6 +605,7 @@ function ItemTable({
               to="/boards/$boardId/items/$itemId"
               params={{ boardId, itemId: row.original.id }}
               search={search}
+              title={row.original.name}
             >
               {row.original.name}
             </Link>
@@ -513,12 +624,14 @@ function ItemTable({
               people={people}
             />
           ) : (
-            <CellValue
-              column={column}
-              value={row.original.values[column.id]}
-              people={people}
-              itemId={row.original.id}
-            />
+            <span className="cell-value">
+              <CellValue
+                column={column}
+                value={row.original.values[column.id]}
+                people={people}
+                itemId={row.original.id}
+              />
+            </span>
           ),
       })),
     ],
@@ -533,7 +646,7 @@ function ItemTable({
   });
   return (
     <div className="table-scroll">
-      <table aria-labelledby={labelledBy}>
+      <table className="board-table" aria-labelledby={labelledBy}>
         <thead>
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
