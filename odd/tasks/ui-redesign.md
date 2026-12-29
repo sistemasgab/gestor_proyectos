@@ -26,7 +26,7 @@ Out (drawn in the design, but no screen or backend exists; do not build, do not 
 - Behavior does not change. Every existing route, mutation, permission check, keyboard path and accessible name keeps working; the existing vitest suite stays green without weakening assertions.
 - No new dependencies. Tailwind 4 + the CSS variables in `apps/web/src/styles.css` stay the styling system.
 - Code, identifiers and comments in English; UI copy in neutral Spanish ("usted"), reusing the existing strings.
-- Dark mode keeps following the system setting: every new token gets a dark value.
+- Every token has a dark value. Since T6, light is the default and dark mode is an explicit user choice (it no longer follows the system setting).
 - Use `127.0.0.1`, never `localhost`.
 
 ## Design tokens (light)
@@ -53,7 +53,7 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 
 - Strategy: `single-pr` (user, 2026-12-29). Branch `feat/ui-redesign`, one PR to `main`, opened by Claude, merged by a human.
 - Forecast: ~1,500 authored changed lines across 5 work-unit commits.
-- Running count: 5,715 (T1 897 + T2 1,616 + T3 1,676 + T4 1,107 + T5 419) — already past the ~1,500 forecast; the dense board CSS was underestimated. Strategy stays `single-pr` by user choice.
+- Running count: 6,075 (T1 897 + T2 1,616 + T3 1,676 + T4 1,107 + T5 419 + T6 360) — already past the ~1,500 forecast; the dense board CSS was underestimated. Strategy stays `single-pr` by user choice.
 
 ## Tasks
 
@@ -62,6 +62,8 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 - [x] **T3 — Item panel.** Route: delegated (`item-panel.tsx`, `comments.tsx`, `files.tsx`, `styles.css`). 600px side panel with breadcrumb, title, field list, and "Comentarios / Archivos / Actividad" tabs; composer and comment cards with attachments. Reference: `item-panel.png`.
 - [x] **T4 — Home, users and email.** Route: delegated (`account.tsx`, `admin.tsx`, `forms.tsx`, `styles.css`). Home greeting, verify-email banner and "Mis proyectos" table; users directory table with status chips beside the create-user form and the password-link card; email verification, change-email and notice-preference cards. Reference: `home.png`, `users.png`, `email.png`.
 - [x] **T5 — Sign-in screens.** Route: delegated (`account.tsx`, `router.tsx`, `styles.css`). Split layout with the brand panel for login, forgot password and reset password. Reference: `login.png`, `forgot-password.png`, `reset-password.png`.
+
+- [x] **T6 — Light by default, dark mode on request, neutral dark palette.** Route: delegated (`styles.css`, `shell.tsx`, `index.html`, new theme module, tests). User request 2026-12-29 after a manual look: the app showed the green-tinted dark palette because it followed the system setting, while the Pencil design is light. Light becomes the default whatever the system says; a control in the account menu switches to dark and back; the choice persists per browser. The dark palette must not be green: neutral grays for surfaces, text and lines, and a neutral light accent (light primary buttons with dark text) instead of green; status and group colors stay as stored. Checks: `pnpm --filter @gab/web typecheck`, `lint`, `test`, `build`.
 
 ## Acceptance criteria
 
@@ -84,7 +86,10 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 - Open product decisions from T5 (kept as built): existing control names kept ("Iniciar sesión", "Solicitar enlace", "Volver al inicio de sesión", "Nueva contraseña") instead of the design's; the design's "El enlace vence en 24 horas" was dropped because the emailed link lasts 1 hour; "¿Olvidó su contraseña?" stays below the submit button; no show-password toggle; in dark mode the brand panel takes the light dark-accent value; statement and sketch are hidden on narrow viewports.
 - Pre-existing, not caused by this feature (verifier, low): a signed-in user visiting `/login` is not redirected; the reset route accepts only a string token.
 - All five tasks are committed. Nothing in this feature has been looked at in a browser: no usable Chromium on the development machine.
+- 2026-12-29: user's manual look showed the dark (system) theme; user chose light by default with a dark-mode switch, and a dark palette that is not green. Added T6.
+- 2026-12-29: T6 done — commit `8067f4b` (8 files, +322/−38). Light by default; `data-theme="dark"` on the root only by user choice; "Modo oscuro" switch (`role="switch"`) in the account menu; choice stored under `gab-theme` and applied before first paint by an inline script in `index.html`; neutral dark palette (no green; light accent with dark text); `@custom-variant dark` so shadcn `dark:` utilities follow the chosen theme; new `--shade` token replaces hardcoded green-black shadows. Writer verification: typecheck pass, lint 0 errors (same pre-existing warning), test 188/188, build pass; RED theme module missing + 2 switch tests → GREEN. Parent spot check: test 188/188, no `prefers-color-scheme` left in `styles.css`. Review: assessed medium, not due (`under_budget`, 370 lines); stays pending in the slice. No CSP blocks the inline script (Helmet CSP is API-only; Vercel sets no headers). Writer dropped the requested Co-Authored-By trailer because the user's global CLAUDE.md forbids it. Not verified visually.
+- Open from T6: dark `--line-strong` on surface is about 2.1:1, under the 3:1 WCAG asks of control borders (light input borders are about 2.05:1 too); in `vite dev` a dark user may see a brief light background (production builds do not).
 
 ## Next step
 
-Manual visual pass in a browser against `docs/design/ui-redesign/*.png`, user answers on the open product decisions, then push and open the single PR (user decision).
+Manual visual pass in light and dark, then push and open the single PR (user decision).
