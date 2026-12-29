@@ -53,7 +53,7 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 
 - Strategy: `single-pr` (user, 2026-12-29). Branch `feat/ui-redesign`, one PR to `main`, opened by Claude, merged by a human.
 - Forecast: ~1,500 authored changed lines across 5 work-unit commits.
-- Running count: 5,296 (T1 897 + T2 1,616 + T3 1,676 + T4 1,107) — already past the ~1,500 forecast; the dense board CSS was underestimated. Strategy stays `single-pr` by user choice.
+- Running count: 5,715 (T1 897 + T2 1,616 + T3 1,676 + T4 1,107 + T5 419) — already past the ~1,500 forecast; the dense board CSS was underestimated. Strategy stays `single-pr` by user choice.
 
 ## Tasks
 
@@ -61,7 +61,7 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 - [x] **T2 — Board table and filters.** Route: delegated (`boards.tsx`, `cells.tsx`, `editors.tsx`, `reorder.tsx`, `filters.tsx`, `styles.css`). Board header, "Tabla principal" tab, toolbar with "Nueva tarea", search and "Filtrar / n"; group title in group color, table with 6px color bar, bordered 36px cells, full-color status cells, avatar initials for people, "+ Agregar tarea" row; inline filter panel under the toolbar; empty-board state. Reference: `board.png`, `board-filters.png`, `board-empty.png`.
 - [x] **T3 — Item panel.** Route: delegated (`item-panel.tsx`, `comments.tsx`, `files.tsx`, `styles.css`). 600px side panel with breadcrumb, title, field list, and "Comentarios / Archivos / Actividad" tabs; composer and comment cards with attachments. Reference: `item-panel.png`.
 - [x] **T4 — Home, users and email.** Route: delegated (`account.tsx`, `admin.tsx`, `forms.tsx`, `styles.css`). Home greeting, verify-email banner and "Mis proyectos" table; users directory table with status chips beside the create-user form and the password-link card; email verification, change-email and notice-preference cards. Reference: `home.png`, `users.png`, `email.png`.
-- [ ] **T5 — Sign-in screens.** Route: delegated (`account.tsx`, `router.tsx`, `styles.css`). Split layout with the brand panel for login, forgot password and reset password. Reference: `login.png`, `forgot-password.png`, `reset-password.png`.
+- [x] **T5 — Sign-in screens.** Route: delegated (`account.tsx`, `router.tsx`, `styles.css`). Split layout with the brand panel for login, forgot password and reset password. Reference: `login.png`, `forgot-password.png`, `reset-password.png`.
 
 ## Acceptance criteria
 
@@ -80,7 +80,11 @@ Type: Inter (fall back to `system-ui`), 13px base, 24px/700 page titles, 17px/60
 - Open product decisions from T3 (kept as built): the board behind the modal panel looks live but is inert (no scrim, no outside-click close); composer has no attach control because files attach only to an existing comment; "Publicar comentario" kept instead of "Comentar"; the read-only "Grupo" row was replaced by the breadcrumb; a hidden tab with an error shows a red dot and is announced; comment count shows only when the whole feed is loaded; several actions are icon-only with tooltip; "Cambiar nombre" stays visible beside the title; new Spanish copy ("Escriba un comentario…", "· máx. 25 MB", hidden-tab error texts).
 - 2026-12-29: T4 done — commit `e7b4db8` (8 files, +969/−138). Writer verification: typecheck pass, lint 0 errors (same pre-existing warning), test 173/173, build pass; RED 4 new tests failed → GREEN 173/173. Parent spot check: test 173/173. Review: assessed medium, due (`slice_budget_reached`), declined by the user for this candidate. Not verified visually.
 - Open product decisions from T4 (kept as built): one table per workspace on home with only "Tablero" and "Visibilidad" columns; email page keeps one live flow per route and links to the other; new copy "Empresa" / "Privado", "Verificado" / "Sin verificar", "Mostrando a–b de total"; no amber warning token, so "Sin verificar" is a neutral chip; "Enlace" visible label with the full accessible name; no role select in the create-user form (the mutation sends only name and email); role shown as a muted line under the home greeting.
+- 2026-12-29: T5 done — commit `5c7a3ed` (6 files, +404/−15). Writer verification: typecheck pass, lint 0 errors (same pre-existing warning), test 177/177 in three consecutive runs, build pass; RED 3 new route tests failed → GREEN 12/12 in `test/shell.test.tsx`. Parent spot check: test 177/177, build pass. Review: assessed high (`authentication in apps/web/src/auth-layout.tsx`), declined by the user for this candidate; an independent read-only verifier then returned `verified` — no behavior change on the sign-in routes, reset token never rendered, modified test not weakened, all four commands green. Not verified visually.
+- Open product decisions from T5 (kept as built): existing control names kept ("Iniciar sesión", "Solicitar enlace", "Volver al inicio de sesión", "Nueva contraseña") instead of the design's; the design's "El enlace vence en 24 horas" was dropped because the emailed link lasts 1 hour; "¿Olvidó su contraseña?" stays below the submit button; no show-password toggle; in dark mode the brand panel takes the light dark-accent value; statement and sketch are hidden on narrow viewports.
+- Pre-existing, not caused by this feature (verifier, low): a signed-in user visiting `/login` is not redirected; the reset route accepts only a string token.
+- All five tasks are committed. Nothing in this feature has been looked at in a browser: no usable Chromium on the development machine.
 
 ## Next step
 
-T5.
+Manual visual pass in a browser against `docs/design/ui-redesign/*.png`, user answers on the open product decisions, then push and open the single PR (user decision).
