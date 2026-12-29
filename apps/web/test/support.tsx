@@ -43,6 +43,9 @@ export function setupScreens() {
     cleanup();
     server.resetHandlers();
     vi.restoreAllMocks();
+    // The theme lives on the root element and in storage, outside the render.
+    document.documentElement.removeAttribute('data-theme');
+    localStorage.clear();
   });
   afterAll(() => server.close());
 }

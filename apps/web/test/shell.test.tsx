@@ -145,6 +145,49 @@ it('reaches the email settings and sign-out from the user menu', async () => {
   expect(signedOut).toBe(true);
 });
 
+it('switches to dark mode and back from the user menu', async () => {
+  server.use(session());
+  boards();
+  open('/');
+  const toggle = await screen.findByRole('button', {
+    name: 'Menú de la cuenta',
+  });
+  fireEvent.click(toggle);
+  const dark = screen.getByRole('switch', { name: 'Modo oscuro' });
+  const root = document.documentElement;
+  expect(dark.getAttribute('aria-checked')).toBe('false');
+  expect(root.hasAttribute('data-theme')).toBe(false);
+  fireEvent.click(dark);
+  expect(dark.getAttribute('aria-checked')).toBe('true');
+  expect(root.getAttribute('data-theme')).toBe('dark');
+  expect(localStorage.getItem('gab-theme')).toBe('dark');
+  // The menu stays open for another change; Escape still closes it.
+  fireEvent.click(dark);
+  expect(dark.getAttribute('aria-checked')).toBe('false');
+  expect(root.hasAttribute('data-theme')).toBe(false);
+  expect(localStorage.getItem('gab-theme')).toBe('light');
+  fireEvent.keyDown(dark, { key: 'Escape' });
+  expect(screen.queryByRole('switch', { name: 'Modo oscuro' })).toBeNull();
+  expect(document.activeElement).toBe(toggle);
+});
+
+it('shows the dark theme on screen as on in the user menu', async () => {
+  // As the pre-paint script in index.html leaves it for a stored dark choice.
+  localStorage.setItem('gab-theme', 'dark');
+  document.documentElement.setAttribute('data-theme', 'dark');
+  server.use(session());
+  boards();
+  open('/');
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Menú de la cuenta' }),
+  );
+  expect(
+    screen
+      .getByRole('switch', { name: 'Modo oscuro' })
+      .getAttribute('aria-checked'),
+  ).toBe('true');
+});
+
 it('toggles the sidebar from the top bar for narrow viewports', async () => {
   boardHandlers();
   boards();

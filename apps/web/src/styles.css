@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Tailwind's dark: variant follows the chosen theme, not the system. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 @theme inline {
   --font-sans: Inter, system-ui, sans-serif;
   --color-paper: var(--paper);
@@ -20,7 +22,7 @@
   --color-destructive: var(--danger);
 }
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --paper: #eef3ef;
   --surface: #fff;
   --panel: #f5f8f5;
@@ -33,27 +35,32 @@
   --on-accent: #fff;
   --danger: #96272c;
   --danger-soft: #f7e4e4;
+  /* Base color of shadows and the dialog scrim. */
+  --shade: #10251f;
   --topbar-height: 3rem;
   --sidebar-width: 16.5rem;
   background: var(--paper);
   color: var(--ink);
   font-family: Inter, system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #14231e;
-    --surface: #1c3129;
-    --panel: #182a24;
-    --ink: #eef4ef;
-    --muted: #b7c9be;
-    --line: #34493f;
-    --line-strong: #798e82;
-    --accent: #9ed9b9;
-    --accent-soft: #274639;
-    --on-accent: #152b20;
-    --danger: #ffadb3;
-    --danger-soft: #4b2428;
-  }
+/* Dark is an explicit choice from the account menu (see theme.ts), never the
+   system setting. Neutral, slightly cool grays; the accent turns light, so
+   primary buttons are light with dark text. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #111315;
+  --surface: #1a1d21;
+  --panel: #15181b;
+  --ink: #e8eaed;
+  --muted: #a1a7ae;
+  --line: #2c3136;
+  --line-strong: #4a5158;
+  --accent: #e8eaed;
+  --accent-soft: #2a2f35;
+  --on-accent: #111315;
+  --danger: #ff8a8f;
+  --danger-soft: #3a2022;
+  --shade: #000;
 }
 ::selection {
   background: var(--accent);
@@ -182,7 +189,7 @@ body {
   background: var(--surface);
   box-shadow:
     0 0 0 1px var(--line),
-    0 0.5rem 1.5rem -0.25rem #10251f33;
+    0 0.5rem 1.5rem -0.25rem color-mix(in srgb, var(--shade) 20%, transparent);
 }
 .account-identity {
   display: grid;
@@ -219,6 +226,56 @@ body {
 .account-menu [role='alert'] {
   margin: 0;
   padding: 0 0.5rem;
+}
+/* The dark-mode switch: icon, label, and a track whose knob slides when on. */
+.account-menu .menu-switch {
+  gap: 0.5rem;
+  color: var(--ink);
+}
+.menu-switch .icon {
+  color: var(--muted);
+}
+.menu-switch-label {
+  flex: 1;
+}
+.menu-switch-track {
+  position: relative;
+  flex: none;
+  width: 1.75rem;
+  height: 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out;
+}
+.menu-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition:
+    transform 150ms ease-out,
+    background-color 150ms ease-out;
+}
+.menu-switch[aria-checked='true'] .menu-switch-track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.menu-switch[aria-checked='true'] .menu-switch-track::after {
+  background: var(--on-accent);
+  transform: translateX(0.75rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-switch-track,
+  .menu-switch-track::after {
+    transition: none;
+  }
 }
 .shell-body {
   display: flex;
@@ -462,7 +519,7 @@ dialog {
   max-width: min(30rem, 92vw);
 }
 dialog::backdrop {
-  background: #10251fcc;
+  background: color-mix(in srgb, var(--shade) 80%, transparent);
 }
 .actions {
   margin-top: 0.75rem;
@@ -1167,7 +1224,8 @@ main:has(.board) {
   z-index: 1;
   opacity: 0.85;
   background: var(--surface);
-  box-shadow: 0 0.25rem 0.75rem #10251f40;
+  box-shadow: 0 0.25rem 0.75rem
+    color-mix(in srgb, var(--shade) 25%, transparent);
 }
 .board tr.drop-target td,
 .group-head.drop-target {
@@ -1264,7 +1322,8 @@ dialog.sheet {
   padding: 0;
   border-width: 0 0 0 1px;
   border-radius: 0;
-  box-shadow: -1rem 0 2.5rem -0.75rem #10251f33;
+  box-shadow: -1rem 0 2.5rem -0.75rem
+    color-mix(in srgb, var(--shade) 20%, transparent);
   font-size: 0.8125rem;
   overflow-x: hidden;
   overflow-y: auto;
@@ -2376,7 +2435,8 @@ dialog.modal {
   padding: 1.25rem 1.5rem 1.5rem;
   border: 0;
   border-radius: 10px;
-  box-shadow: 0 1.5rem 3rem -1rem #10251f66;
+  box-shadow: 0 1.5rem 3rem -1rem
+    color-mix(in srgb, var(--shade) 40%, transparent);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
@@ -2506,20 +2566,28 @@ dialog.modal .link-row button {
   min-height: 100dvh;
   font-size: 0.8125rem;
 }
-/* Text on the fill comes from the accent pair, so it holds its contrast with
-   the dark values too; the secondary lines are that same color, tinted. */
+/* The panel draws from one fill and one ink: the accent pair in light, the
+   panel and ink in dark, so it never turns into a large light block. The
+   secondary lines are the ink, tinted toward the fill. */
 .auth-brand {
-  --brand-tint: color-mix(in srgb, var(--on-accent) 82%, var(--accent));
+  --brand-fill: var(--accent);
+  --brand-ink: var(--on-accent);
+  --brand-tint: color-mix(in srgb, var(--brand-ink) 82%, var(--brand-fill));
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: 2rem;
   padding: clamp(1.5rem, 4vw, 3.5rem);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--brand-fill);
+  color: var(--brand-ink);
+}
+:root[data-theme='dark'] .auth-brand {
+  --brand-fill: var(--panel);
+  --brand-ink: var(--ink);
+  border-inline-end: 1px solid var(--line);
 }
 .auth-brand ::selection {
-  background: var(--on-accent);
-  color: var(--accent);
+  background: var(--brand-ink);
+  color: var(--brand-fill);
 }
 .auth-brand .brand-mark {
   gap: 3px;
@@ -2527,18 +2595,18 @@ dialog.modal .link-row button {
   height: 2rem;
   padding-inline-start: 8px;
   border-radius: 8px;
-  background: var(--on-accent);
+  background: var(--brand-ink);
 }
 .auth-brand .brand-mark i {
   width: 16px;
-  background: var(--accent);
+  background: var(--brand-fill);
 }
 .auth-brand .brand-mark i:nth-child(2) {
   width: 10px;
 }
 .auth-brand .brand b {
   font-size: 1.0625rem;
-  color: var(--on-accent);
+  color: var(--brand-ink);
 }
 .auth-brand .brand-product {
   font-size: 0.875rem;
@@ -2550,7 +2618,7 @@ dialog.modal .link-row button {
 .auth-statement {
   max-width: 16em;
   margin: 0 0 1.75rem;
-  color: var(--on-accent);
+  color: var(--brand-ink);
   font-size: 2.125rem;
   font-weight: 700;
   line-height: 1.2;
@@ -2566,9 +2634,9 @@ dialog.modal .link-row button {
   gap: 1.25rem;
   max-width: 30.5rem;
   padding: 1.25rem;
-  border: 1px solid color-mix(in srgb, var(--on-accent) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-ink) 22%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--on-accent) 10%, transparent);
+  background: color-mix(in srgb, var(--brand-ink) 10%, transparent);
 }
 .auth-sketch-group {
   display: grid;
@@ -2592,12 +2660,12 @@ dialog.modal .link-row button {
   display: flex;
   align-items: center;
   padding-inline: 0.75rem;
-  background: color-mix(in srgb, var(--on-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--brand-ink) 12%, transparent);
 }
 .auth-sketch-row > span i {
   height: 5px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--on-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--brand-ink) 50%, transparent);
 }
 .auth-main {
   display: grid;

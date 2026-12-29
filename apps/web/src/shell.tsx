@@ -3,7 +3,14 @@ import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { workspaceBoardsQuery, workspacesQuery } from './boards';
 import { Form } from './forms';
-import { ChevronDownIcon, HomeIcon, MenuIcon, UsersIcon } from './icons';
+import {
+  ChevronDownIcon,
+  HomeIcon,
+  MenuIcon,
+  MoonIcon,
+  UsersIcon,
+} from './icons';
+import { saveTheme, shownTheme } from './theme';
 
 // Shown wherever the brand sits: three bars on the accent square.
 export function Brand() {
@@ -143,6 +150,28 @@ function Sidebar({
   );
 }
 
+// Lives in the account menu: the choice applies at once and stays with this
+// browser. The menu stays open, so the switch can be flipped back right away.
+function DarkModeSwitch() {
+  const [dark, setDark] = useState(() => shownTheme() === 'dark');
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={dark}
+      className="menu-switch"
+      onClick={() => {
+        saveTheme(dark ? 'light' : 'dark');
+        setDark(!dark);
+      }}
+    >
+      <MoonIcon />
+      <span className="menu-switch-label">Modo oscuro</span>
+      <span className="menu-switch-track" aria-hidden="true" />
+    </button>
+  );
+}
+
 function AccountMenu({
   user,
   onSignOut,
@@ -204,6 +233,7 @@ function AccountMenu({
           >
             Mi correo
           </Link>
+          <DarkModeSwitch />
           <Form keys={[]} submit="Cerrar sesión" onSubmit={onSignOut} />
         </div>
       )}
