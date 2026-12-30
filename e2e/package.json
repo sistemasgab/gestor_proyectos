@@ -1,0 +1,17 @@
+{
+  "name": "@gab/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@gab/config": "workspace:*",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22",
+    "typescript": "^6.0"
+  }
+}
