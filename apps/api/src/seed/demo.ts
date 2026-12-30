@@ -1,5 +1,9 @@
 import type { getPrismaClient } from '@gab/db';
-import { parseColumnValue, type ColumnType } from '@gab/shared';
+import {
+  columnSettingsSchemas,
+  parseColumnValue,
+  type ColumnType,
+} from '@gab/shared';
 import { hashPassword } from 'better-auth/crypto';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { randomUUID } from 'node:crypto';
@@ -235,9 +239,33 @@ async function createBoard(
   return board;
 }
 
+// The E2E flow needs, on a board it did not create: a people column, a status
+// column with at least one label and at least one active group.
+async function assertReusable(tx: AccessDb, boardId: string) {
+  const [columns, groups] = await Promise.all([
+    tx.column.findMany({ where: { boardId, archivedAt: null } }),
+    tx.group.count({ where: { boardId, archivedAt: null } }),
+  ]);
+  const missing = [
+    !columns.some((c) => c.type === 'people') && 'a people column',
+    !columns.some(
+      (c) =>
+        c.type === 'status' &&
+        columnSettingsSchemas.status.safeParse(c.settings).success,
+    ) && 'a status column with at least one label',
+    !groups && 'an active group',
+  ].filter(Boolean);
+  if (missing.length)
+    throw Error(
+      `Board "${DEMO_BOARD}" cannot be reused: it lacks ${missing.join(', ')}. ` +
+        'Rename or archive it, or add what is missing, then re-run the seed.',
+    );
+}
+
 // Idempotent: users, the workspace and the board are looked up by their
 // natural keys and only created when missing, so re-running adds nothing.
-// An existing board with the same name is reused as is.
+// An existing active board with the same name keeps its structure and the
+// access of everyone else; only the seed users' board access is set.
 export async function seedDemo(db: Db, input: DemoSeedInput) {
   const admin = await ensureUser(db, input.admin, 'admin');
   const member = await ensureUser(db, input.member, 'member');
@@ -260,26 +288,30 @@ export async function seedDemo(db: Db, input: DemoSeedInput) {
         create: { workspaceId: workspace.id, userId: user.id, role },
         update: {},
       });
+    const existing = await tx.board.findFirst({
+      where: { workspaceId: workspace.id, name: DEMO_BOARD, archivedAt: null },
+      orderBy: { createdAt: 'asc' },
+    });
+    // Throwing rolls back the workspace memberships above as well.
+    if (existing) await assertReusable(tx, existing.id);
     const board =
-      (await tx.board.findFirst({
-        where: { workspaceId: workspace.id, name: DEMO_BOARD },
-        orderBy: { createdAt: 'asc' },
-      })) ??
+      existing ??
       (await createBoard(tx, workspace.id, {
         admin: admin.id,
         member: member.id,
       }));
-    // A board that already existed keeps its structure, but the seed users
-    // still get access to it.
-    for (const [userId, role] of [
-      [admin.id, 'editor'],
-      [member.id, 'editor'],
-    ] as const)
-      await tx.boardMember.upsert({
-        where: { boardId_userId: { boardId: board.id, userId } },
-        create: { boardId: board.id, userId, role },
-        update: {},
-      });
+    // As on a fresh board: the seed admin is an owner and the member an
+    // editor (an existing membership of the member is kept as is).
+    await tx.boardMember.upsert({
+      where: { boardId_userId: { boardId: board.id, userId: admin.id } },
+      create: { boardId: board.id, userId: admin.id, role: 'owner' },
+      update: { role: 'owner' },
+    });
+    await tx.boardMember.upsert({
+      where: { boardId_userId: { boardId: board.id, userId: member.id } },
+      create: { boardId: board.id, userId: member.id, role: 'editor' },
+      update: {},
+    });
     return { workspace, board, admin, member, recovery };
   });
 }
