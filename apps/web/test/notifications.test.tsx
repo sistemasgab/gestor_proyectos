@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -328,4 +328,69 @@ it('reports a list that failed to load', async () => {
     /No se pudo completar la solicitud/,
   );
   panel.getByRole('button', { name: 'Reintentar' });
+});
+
+const failWith = (method: 'post' | 'patch', status: number) =>
+  server.use(
+    http[method](
+      method === 'post'
+        ? '*/v1/notifications/read-all'
+        : '*/v1/notifications/:id',
+      () => HttpResponse.json({ code: 'FAILED' }, { status }),
+    ),
+  );
+
+it('keeps the list and reports a failed mark-all', async () => {
+  server.use(session());
+  handlers([notification(1, 'assigned', 'Migrar facturas')]);
+  failWith('post', 500);
+  open('/');
+  const panel = within(await openPanel());
+  await panel.findByRole('link', { name: /Migrar facturas/ });
+  fireEvent.click(
+    await panel.findByRole('button', { name: 'Marcar todas como leídas' }),
+  );
+  expect((await panel.findByRole('alert')).textContent).toMatch(
+    /No se pudo completar la solicitud/,
+  );
+  panel.getByRole('link', { name: /Migrar facturas/ });
+  expect(panel.getByText(/^No leída\.$/)).toBeTruthy();
+  await bell('Notificaciones, 1 sin leer');
+});
+
+it('ends the session when mark-all answers 401', async () => {
+  const dispatch = vi.spyOn(window, 'dispatchEvent');
+  server.use(session());
+  handlers([notification(1, 'assigned', 'Migrar facturas')]);
+  open('/');
+  const panel = within(await openPanel());
+  await panel.findByRole('link', { name: /Migrar facturas/ });
+  // The session is gone from here on: the login screen must not bounce back.
+  server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)));
+  failWith('post', 401);
+  fireEvent.click(
+    panel.getByRole('button', { name: 'Marcar todas como leídas' }),
+  );
+  await screen.findByRole('heading', { name: 'Iniciar sesión' });
+  expect(
+    dispatch.mock.calls.filter(([event]) => event.type === 'session-ended'),
+  ).toHaveLength(1);
+});
+
+it('reports a failed read toggle and keeps the entry as it was', async () => {
+  server.use(session());
+  handlers([notification(1, 'assigned', 'Migrar facturas')]);
+  failWith('patch', 400);
+  open('/');
+  const panel = within(await openPanel());
+  fireEvent.click(
+    await panel.findByRole('button', {
+      name: 'Marcar como leída: Migrar facturas',
+    }),
+  );
+  expect((await panel.findByRole('alert')).textContent).toBe(
+    'No se pudo actualizar la notificación.',
+  );
+  panel.getByRole('button', { name: 'Marcar como leída: Migrar facturas' });
+  await bell('Notificaciones, 1 sin leer');
 });
