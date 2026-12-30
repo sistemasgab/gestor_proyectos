@@ -1,39 +1,46 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { MAILPIT, RECOVERY, signIn, unique } from './support.js';
 
-type Summary = { ID: string; Created: string };
+type Summary = { ID: string; To: { Address: string }[] };
 
-// Polls Mailpit's REST API for a reset email sent to the address after `since`.
+// IDs of the Mailpit messages currently addressed to `to`.
+async function messagesTo(request: APIRequestContext, to: string) {
+  const search = await request.get(`${MAILPIT}/api/v1/search`, {
+    params: { query: `to:"${to}"`, limit: '50' },
+  });
+  expect(search.ok()).toBe(true);
+  const { messages } = (await search.json()) as { messages: Summary[] };
+  return messages
+    .filter((m) =>
+      m.To.some((r) => r.Address.toLowerCase() === to.toLowerCase()),
+    )
+    .map((m) => m.ID);
+}
+
+// Waits for a message to `to` whose ID was not there before and returns the
+// reset link it carries.
 async function resetLink(
   request: APIRequestContext,
   to: string,
-  since: number,
+  known: Set<string>,
 ) {
-  let link: string | undefined;
+  let id: string | undefined;
   await expect
     .poll(
-      async () => {
-        const search = await request.get(`${MAILPIT}/api/v1/search`, {
-          params: { query: `to:"${to}"`, limit: '5' },
-        });
-        const { messages } = (await search.json()) as { messages: Summary[] };
-        const fresh = messages.find((m) => Date.parse(m.Created) >= since);
-        if (!fresh) return undefined;
-        const message = await request.get(
-          `${MAILPIT}/api/v1/message/${fresh.ID}`,
-        );
-        const { Text, HTML } = (await message.json()) as {
-          Text: string;
-          HTML: string;
-        };
-        link = /https?:\/\/[^\s"'<>]+\/reset-password\?token=[^\s"'<>&]+/.exec(
-          Text + HTML,
-        )?.[0];
-        return link;
-      },
+      async () =>
+        (id = (await messagesTo(request, to)).find((m) => !known.has(m))),
       { timeout: 20_000 },
     )
     .toBeTruthy();
+  const message = await request.get(`${MAILPIT}/api/v1/message/${id}`);
+  const { Text, HTML } = (await message.json()) as {
+    Text: string;
+    HTML: string;
+  };
+  const link = /https?:\/\/[^\s"'<>]+\/reset-password\?token=[^\s"'<>&]+/.exec(
+    Text + HTML,
+  )?.[0];
+  expect(link).toBeTruthy();
   return new URL(link!);
 }
 
@@ -42,7 +49,7 @@ test('recovers the password from the emailed link', async ({
   request,
 }) => {
   const password = unique('nueva-clave').replace(' ', '-');
-  const since = Date.now() - 1_000;
+  const known = new Set(await messagesTo(request, RECOVERY.email));
 
   await page.goto('/login');
   await page.getByRole('link', { name: '¿Olvidó su contraseña?' }).click();
@@ -50,7 +57,7 @@ test('recovers the password from the emailed link', async ({
   await page.getByRole('button', { name: 'Solicitar enlace' }).click();
   await expect(page.getByRole('status')).toContainText('recibirá un enlace');
 
-  const link = await resetLink(request, RECOVERY.email, since);
+  const link = await resetLink(request, RECOVERY.email, known);
   await page.goto(link.pathname + link.search);
   await page.getByLabel('Nueva contraseña').fill(password);
   await page.getByLabel('Confirmar contraseña').fill(password);

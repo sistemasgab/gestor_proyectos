@@ -21,11 +21,22 @@ test('admin runs a task end to end and the member is notified', async ({
   const panel = page.getByRole('dialog');
   await expect(panel.getByRole('heading', { name: task })).toBeVisible();
 
-  // Set a status: whichever label the board's "Estado" column defines first.
+  // Set a status by one of the labels the board's "Estado" column defines.
   const status = panel.getByLabel(`Estado de «${task}»`);
-  const firstLabel = (await status.locator('option').nth(1).textContent())!;
-  await status.selectOption({ label: firstLabel });
-  await expect(status).toHaveValue(/.+/);
+  const labels = (await status.locator('option').allTextContents()).filter(
+    (text) => text !== 'Sin estado',
+  );
+  expect(labels.length).toBeGreaterThan(0);
+  const label = labels[0]!;
+  await status.selectOption({ label });
+  await expect(status.locator('option:checked')).toHaveText(label);
+
+  // The chosen label is what the API stored, not just local state.
+  await page.reload();
+  await expect(panel.getByRole('heading', { name: task })).toBeVisible();
+  await expect(
+    panel.getByLabel(`Estado de «${task}»`).locator('option:checked'),
+  ).toHaveText(label);
 
   // Assign the member.
   const owner = panel.getByRole('group', {

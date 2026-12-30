@@ -58,5 +58,5 @@ pnpm e2e                                              # = pnpm --filter @gab/e2e
 - Each run first executes the idempotent `pnpm --filter @gab/api seed:demo`.
 - Playwright reuses an API on `127.0.0.1:4000` and a web server on `127.0.0.1:5173` when they are running; otherwise it starts both (the API with a raised sign-in rate limit) and stops them afterwards.
 - Task, comment and file names are unique per run, so leftover data never breaks a run.
-- On Linux or WSL, Chromium may need system libraries once: `sudo pnpm --filter @gab/e2e exec playwright install-deps chromium`.
+- On Linux or WSL (Ubuntu), Chromium may need system libraries once: `sudo apt-get update && sudo apt-get install -y libnss3 libnspr4`. (`sudo pnpm …` fails because sudo's `PATH` does not include a user-level pnpm.)
 - Failures keep a trace under `e2e/test-results/`; open it with `pnpm --filter @gab/e2e exec playwright show-trace <trace.zip>`.
