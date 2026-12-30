@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "seed:admin": "tsx --env-file-if-exists=.env src/auth/seed-admin.ts"
+    "seed:admin": "tsx --env-file-if-exists=.env src/auth/seed-admin.ts",
+    "seed:demo": "tsx --env-file-if-exists=.env src/seed/run.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1174.0",
