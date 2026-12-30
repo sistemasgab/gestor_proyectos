@@ -10,6 +10,7 @@ import {
   MoonIcon,
   UsersIcon,
 } from './icons';
+import { NotificationBell } from './notifications';
 import { saveTheme, shownTheme } from './theme';
 
 // Shown wherever the brand sits: three bars on the accent square.
@@ -269,6 +270,7 @@ export function AppShell({
           <MenuIcon />
         </button>
         <Brand />
+        <NotificationBell />
         <AccountMenu user={user} onSignOut={onSignOut} />
       </header>
       <div className="shell-body">
