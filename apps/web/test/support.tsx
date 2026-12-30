@@ -17,7 +17,13 @@ export const session = (role = 'member') =>
   http.get('*/api/auth/get-session', () =>
     HttpResponse.json({ session: { id: 'active' }, user: { ...user, role } }),
   );
-export const server = setupServer();
+// The signed-in shell lists the user's boards on every screen: no workspaces
+// unless a test says otherwise. Initial handlers survive resetHandlers.
+export const server = setupServer(
+  http.get('*/v1/workspaces', () =>
+    HttpResponse.json({ items: [], nextCursor: null }),
+  ),
+);
 
 // Registers the shared MSW and DOM lifecycle for the calling test file.
 export function setupScreens() {
@@ -37,6 +43,9 @@ export function setupScreens() {
     cleanup();
     server.resetHandlers();
     vi.restoreAllMocks();
+    // The theme lives on the root element and in storage, outside the render.
+    document.documentElement.removeAttribute('data-theme');
+    localStorage.clear();
   });
   afterAll(() => server.close());
 }
@@ -51,5 +60,13 @@ export function open(path: string) {
 }
 export const fill = async (label: string, value: string) =>
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+// Selects one of the item panel's tabs and returns its panel. The tab's name
+// may carry a count after the label; the panel's name is the label alone.
+export async function openTab(name: string) {
+  fireEvent.click(
+    await screen.findByRole('tab', { name: new RegExp('^' + name) }),
+  );
+  return screen.findByRole('tabpanel', { name });
+}
 export const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));

@@ -508,10 +508,11 @@ export function EditableCell(props: Omit<EditorProps, 'onClose'>) {
       itemId={item.id}
     />
   );
-  if (column.type === 'files') return value;
+  if (column.type === 'files')
+    return <span className="cell-value">{value}</span>;
   if (editing)
     return (
-      <div ref={box}>
+      <div ref={box} className="cell-editing">
         <ColumnEditor
           {...props}
           onClose={(byBlur) => {

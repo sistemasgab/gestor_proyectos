@@ -6,6 +6,7 @@ import {
   at,
   board,
   boardHandlers,
+  column,
   editor,
   group,
   ids,
@@ -36,13 +37,46 @@ it('lists workspaces with links to their boards', async () => {
     ),
   );
   open('/');
-  const link = await screen.findByRole('link', {
-    name: 'Departamento de sistemas',
-  });
+  // The sidebar links the same boards; this is the home list.
+  const link = await within(await screen.findByRole('main')).findByRole(
+    'link',
+    { name: 'Departamento de sistemas' },
+  );
   expect(link.getAttribute('href')).toBe('/boards/' + ids.board);
   const empty = await region('Agrícola');
   await within(empty).findByText('Este espacio de trabajo no tiene tableros.');
   expect(screen.queryByText('Aún no tiene proyectos asignados.')).toBeNull();
+});
+
+it('tabulates the boards of a workspace with their visibility', async () => {
+  server.use(
+    session(),
+    http.get('*/v1/workspaces', () =>
+      page([workspace(ids.workspace, 'Grupo GAB')]),
+    ),
+    http.get('*/v1/boards', () =>
+      page([
+        board(ids.board, 'Departamento de sistemas'),
+        { ...board(ids.otherBoard, 'Auditorías'), visibility: 'private' },
+      ]),
+    ),
+  );
+  open('/');
+  const table = await within(await screen.findByRole('main')).findByRole(
+    'table',
+    { name: 'Grupo GAB' },
+  );
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual(['Tablero', 'Visibilidad']);
+  const visibility = (name: string) =>
+    within(
+      within(table).getByRole('link', { name }).closest('tr')!,
+    ).getAllByRole('cell')[1]!.textContent;
+  expect(visibility('Departamento de sistemas')).toBe('Empresa');
+  expect(visibility('Auditorías')).toBe('Privado');
 });
 
 it('keeps the empty home when the user has no workspaces', async () => {
@@ -221,6 +255,7 @@ it('hides create forms from viewers', async () => {
   );
   expect(screen.queryByLabelText('Nueva tarea')).toBeNull();
   expect(screen.queryByLabelText('Nuevo grupo')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Nueva tarea' })).toBeNull();
 });
 
 it('explains a missing board', async () => {
@@ -343,4 +378,134 @@ it('locks the task field while it is being added', async () => {
   await within(todo).findByRole('button', { name: 'Agregar tarea' });
   expect(input.value).toBe('');
   expect(input.readOnly).toBe(false);
+});
+
+it('marks the only view as current without offering a control', async () => {
+  boardHandlers();
+  open('/boards/' + ids.board);
+  const views = await screen.findByRole('list', { name: 'Vistas del tablero' });
+  const items = within(views).getAllByRole('listitem');
+  expect(items.map((li) => li.textContent)).toEqual(['Tabla principal']);
+  expect(items[0]!.getAttribute('aria-current')).toBe('true');
+  for (const role of ['button', 'tab', 'link'])
+    expect(screen.queryByRole(role, { name: 'Tabla principal' })).toBeNull();
+});
+
+it('picks a text color that stays readable on a label color', async () => {
+  const { readableOn } = await import('../src/cells');
+  // Dark fills take white; light fills take the ink color.
+  expect(readableOn('#c0392f')).toBe('#fff');
+  expect(readableOn('#00c875')).toBe('#172a24');
+  expect(readableOn('#FFF')).toBe('#172a24');
+  // Mid tones where neither reaches 4.5:1 fall back to black.
+  expect(readableOn('#e2445c')).toBe('#000');
+  // Colors that cannot be measured are not used as a fill.
+  expect(readableOn('tomato')).toBeUndefined();
+});
+
+it('fills status cells and shows people as initials', async () => {
+  const cell = (color: string) =>
+    column(ids.status, 'Estado', 'status', {
+      labels: [{ id: 'done', name: 'Listo', color }],
+    });
+  let status = cell('#00c875');
+  boardHandlers({
+    items: () => [
+      item(1, 'Configurar red', ids.todo, {
+        [ids.status]: { labelId: 'done' },
+        [ids.people]: { userIds: [owner] },
+      }),
+    ],
+  });
+  server.use(
+    http.get('*/v1/boards/:boardId/columns', () =>
+      page([status, column(ids.people, 'Responsable', 'people')]),
+    ),
+  );
+  const app = open('/boards/' + ids.board);
+  const table = await screen.findByRole('table', { name: 'Pendientes' });
+  const fill = within(table).getByText('Listo').closest('.status')!;
+  expect(fill.classList.contains('status-filled')).toBe(true);
+  const style = (fill as HTMLElement).style;
+  expect(style.getPropertyValue('--fill')).toBe('#00c875');
+  expect(style.getPropertyValue('--fill-ink')).toBe('#172a24');
+  const person = within(table).getByTitle('Bruno Díaz');
+  expect(person.getAttribute('data-initials')).toBe('BD');
+  expect(person.textContent).toBe('Bruno Díaz');
+
+  // A color that cannot be measured keeps the plain swatch instead.
+  status = cell('tomato');
+  await app.client.invalidateQueries();
+  await waitFor(() =>
+    expect(
+      within(table)
+        .getByText('Listo')
+        .closest('.status')!
+        .classList.contains('status-filled'),
+    ).toBe(false),
+  );
+});
+
+it('titles each group with its count and a stable fallback color', async () => {
+  boardHandlers({
+    groups: [
+      // Stored groups may carry no color.
+      { ...group(ids.todo, 'Pendientes'), color: null as unknown as string },
+      group(ids.done, 'Hecho', 'b'),
+    ],
+    items: (groupId) =>
+      groupId === ids.todo ? [item(1, 'Tarea 1'), item(2, 'Tarea 2')] : [],
+  });
+  open('/boards/' + ids.board);
+  const todo = await region('Pendientes');
+  await within(todo).findByText('2 tareas');
+  const done = await region('Hecho');
+  await within(done).findByText('Sin tareas');
+  expect(done.style.getPropertyValue('--group-color')).toBe('#579bfc');
+  expect(todo.style.getPropertyValue('--group-color')).toMatch(
+    /^#[0-9a-f]{6}$/,
+  );
+  // Not every group is empty, so the board is not.
+  expect(screen.queryByText('Este tablero está vacío')).toBeNull();
+});
+
+it('teaches the next action on an empty board', async () => {
+  boardHandlers();
+  open('/boards/' + ids.board);
+  await screen.findByText('Este tablero está vacío');
+  screen.getByText(
+    'Escriba su primera tarea en «Nueva tarea» y pulse «Agregar tarea».',
+  );
+});
+
+it('focuses the first group task field from the toolbar', async () => {
+  boardHandlers({
+    groups: [group(ids.todo, 'Pendientes'), group(ids.done, 'Hecho', 'b')],
+  });
+  open('/boards/' + ids.board);
+  const todo = await region('Pendientes');
+  const input = await within(todo).findByLabelText('Nueva tarea');
+  fireEvent.click(screen.getByRole('button', { name: 'Nueva tarea' }));
+  expect(document.activeElement).toBe(input);
+
+  // A collapsed first group is skipped; with every group collapsed the first
+  // one is expanded.
+  fireEvent.click(
+    within(todo).getByRole('button', { name: 'Contraer «Pendientes»' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Nueva tarea' }));
+  const done = await region('Hecho');
+  expect(document.activeElement).toBe(
+    within(done).getByLabelText('Nueva tarea'),
+  );
+  fireEvent.click(
+    within(done).getByRole('button', { name: 'Contraer «Hecho»' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Nueva tarea' }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(todo).getByLabelText('Nueva tarea'),
+    ),
+  );
+  localStorage.clear();
 });

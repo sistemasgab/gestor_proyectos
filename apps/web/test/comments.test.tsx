@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { open, server, setupScreens, user } from './support';
+import { open, openTab, server, setupScreens, user } from './support';
 import {
   at,
   ids,
@@ -84,7 +84,8 @@ function handlers(
   );
   return { state, writes };
 }
-const section = () => screen.findByRole('region', { name: 'Comentarios' });
+// Comments are the panel's default tab: no selection is needed to reach them.
+const section = () => screen.findByRole('tabpanel', { name: 'Comentarios' });
 async function change(label: string, value: string) {
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
 }
@@ -386,4 +387,49 @@ it('ends an expired session on create without restoring comment cache', async ()
   await press('Publicar comentario');
   await screen.findByRole('heading', { name: 'Iniciar sesión' });
   expect(app.client.getQueryData(['item', task, 'comments'])).toBeUndefined();
+});
+
+it('counts the comments on their tab once the whole feed is loaded', async () => {
+  handlers();
+  open(path);
+  await screen.findByRole('tab', { name: 'Comentarios / 1' });
+});
+
+it('shows no count while more comments remain to load', async () => {
+  handlers();
+  server.use(
+    http.get('*/v1/items/:itemId/comments', () => page([comment()], 'next')),
+  );
+  open(path);
+  await screen.findByText('Primera nota');
+  screen.getByRole('tab', { name: 'Comentarios' });
+});
+
+it('flags the tab when a publish fails while another tab is open', async () => {
+  const { state, writes } = handlers({}, []);
+  let release = () => {};
+  state.gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  state.status = 503;
+  open(path);
+  await change('Nuevo comentario', 'Pendiente');
+  await press('Publicar comentario');
+  await waitFor(() => expect(writes).toHaveLength(1));
+  await openTab('Actividad');
+  release();
+  const tab = await screen.findByRole('tab', {
+    name: /^Comentarios.*con errores/,
+  });
+  // Announced too: an alert inside a hidden panel is not read out.
+  const notice = screen.getByText('Hay un error en «Comentarios».');
+  expect(notice.getAttribute('role')).toBe('status');
+  // Opening the tab shows the error and the draft; the flag is no longer needed.
+  fireEvent.click(tab);
+  await within(await section()).findByRole('alert');
+  screen.getByRole('tab', { name: 'Comentarios' });
+  expect(screen.queryByText('Hay un error en «Comentarios».')).toBeNull();
+  expect(
+    (screen.getByLabelText('Nuevo comentario') as HTMLTextAreaElement).value,
+  ).toBe('Pendiente');
 });

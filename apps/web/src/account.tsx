@@ -4,6 +4,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { auth, describe, Failure, session, unwrap } from './api';
 import { Form, UserMessage, useFreshAction } from './forms';
 import { Projects } from './boards';
+import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, MailIcon } from './icons';
 
 // An internal path (with its search and hash) to return to after signing in,
 // or undefined for anything that could leave the app.
@@ -30,6 +31,9 @@ export function Login() {
   return (
     <>
       <h1>Iniciar sesión</h1>
+      <p className="auth-lead">
+        Entre con el correo y la contraseña de su cuenta de Grupo GAB.
+      </p>
       {reset && (
         <p role="status">Contraseña actualizada. Ya puede iniciar sesión.</p>
       )}
@@ -62,6 +66,12 @@ export function Forgot() {
   return (
     <>
       <h1>Recuperar contraseña</h1>
+      {!sent && (
+        <p className="auth-lead">
+          Escriba su correo y le enviaremos un enlace para definir una
+          contraseña nueva.
+        </p>
+      )}
       {sent ? (
         <p role="status">
           Si hay una cuenta asociada a ese correo, recibirá un enlace para
@@ -77,7 +87,10 @@ export function Forgot() {
           }}
         />
       )}
-      <Link to="/login">Volver al inicio de sesión</Link>
+      <Link to="/login">
+        <ArrowLeftIcon />
+        Volver al inicio de sesión
+      </Link>
     </>
   );
 }
@@ -87,6 +100,11 @@ export function Reset() {
   return (
     <>
       <h1>Definir contraseña</h1>
+      {token && (
+        <p className="auth-lead">
+          Elija la contraseña con la que entrará a partir de ahora.
+        </p>
+      )}
       {!token ? (
         <p role="alert">El enlace no es válido. Solicite uno nuevo.</p>
       ) : (
@@ -115,22 +133,40 @@ export function Reset() {
 export function Home() {
   const { data: user } = useSuspenseQuery(session);
   return (
-    <>
-      <h1>Hola, {user.name}</h1>
-      <span className="badge">
-        {user.role === 'admin' ? 'Administrador' : 'Miembro'}
-      </span>
+    <div className="page home">
+      <header className="page-head">
+        <h1>Hola, {user.name}</h1>
+        <p>{user.role === 'admin' ? 'Administrador' : 'Miembro'}</p>
+      </header>
       {!user.emailVerified && (
-        <aside>
-          <h2>Verifique su correo electrónico</h2>
-          <p>Confirme que tiene acceso a {user.email}.</p>
-          <Link to="/verify-email">Verificar correo</Link>
+        <aside className="banner">
+          <MailIcon />
+          <div className="banner-text">
+            <h2>Verifique su correo electrónico</h2>
+            <p>Confirme que tiene acceso a {user.email}.</p>
+          </div>
+          <Link className="button" to="/verify-email">
+            Verificar correo
+          </Link>
         </aside>
       )}
       <Projects />
-    </>
+    </div>
   );
 }
+// Whether the address is verified, in words and with an icon: never by color
+// alone.
+export function VerifiedState({ verified }: { verified: boolean }) {
+  return (
+    <span className={verified ? 'state verified' : 'state'}>
+      {verified ? <CheckCircleIcon /> : <ClockIcon />}
+      {verified ? 'Verificado' : 'Sin verificar'}
+    </span>
+  );
+}
+// One page for both email routes: the first card states the current address
+// and holds the verification flow, the second one holds the change flow. Only
+// the flow of the current route is live; the other card links to its route.
 export function EmailFlow({ change = false }: { change?: boolean }) {
   const { data: user } = useSuspenseQuery(session);
   const client = useQueryClient();
@@ -153,12 +189,8 @@ export function EmailFlow({ change = false }: { change?: boolean }) {
       setNotice('Se envió un código a ' + email + '.');
     });
   }
-  return (
+  const flow = (
     <>
-      <h1>
-        {change ? 'Cambiar correo electrónico' : 'Verificar correo electrónico'}
-      </h1>
-      <p>Correo actual: {user.email}</p>
       {notice && <p role="status">{notice}</p>}
       {fresh.prompt ??
         (!address ? (
@@ -176,7 +208,7 @@ export function EmailFlow({ change = false }: { change?: boolean }) {
             />
           )
         ) : (
-          <>
+          <div className="code-entry">
             <Form
               keys={['otp']}
               submit="Confirmar código"
@@ -213,8 +245,45 @@ export function EmailFlow({ change = false }: { change?: boolean }) {
               submit="Reenviar código"
               onSubmit={() => send(address)}
             />
-          </>
+          </div>
         ))}
     </>
+  );
+  return (
+    <div className="page email">
+      <header className="page-head">
+        <h1>Mi correo</h1>
+      </header>
+      <section className="card">
+        <div className="current-email">
+          <p>
+            <span className="field-label">Correo actual</span>
+            <b>{user.email}</b>
+          </p>
+          <VerifiedState verified={user.emailVerified} />
+        </div>
+        {!change ? (
+          <div className="card-flow">{flow}</div>
+        ) : (
+          !user.emailVerified && (
+            <div className="card-flow">
+              <Link className="button secondary" to="/verify-email">
+                Verificar correo
+              </Link>
+            </div>
+          )
+        )}
+      </section>
+      <section className="card">
+        <h2>Cambiar correo</h2>
+        {change ? (
+          flow
+        ) : (
+          <Link className="button secondary" to="/settings/email">
+            Cambiar correo electrónico
+          </Link>
+        )}
+      </section>
+    </div>
   );
 }

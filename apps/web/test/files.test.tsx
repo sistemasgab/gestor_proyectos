@@ -3,14 +3,13 @@ import { expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MAX_FILE_SIZE_BYTES } from '@gab/shared';
-import { open, server, setupScreens, user } from './support';
+import { open, openTab, server, setupScreens, user } from './support';
 import {
   at,
   editor,
   ids,
   owner,
   page,
-  region,
   task,
   taskHandlers,
   uuid,
@@ -186,7 +185,9 @@ function handlers({
   return { state, calls };
 }
 
-const attachments = () => region('Archivos adjuntos');
+// The task's own files live behind the "Archivos" tab.
+const attachments = () => openTab('Archivos');
+const comments = () => screen.findByRole('tabpanel', { name: 'Comentarios' });
 const pdf = (name = 'acta.pdf') =>
   new File(['%PDF-1.7 hola'], name, { type: 'application/pdf' });
 async function choose(label: string, file: File) {
@@ -374,10 +375,9 @@ it('attaches files to the viewer’s own comments', async () => {
     files: [fileRow(1, { itemId: null, commentId })],
   });
   open(path);
-  const comments = await region('Comentarios');
-  await within(comments).findByText('informe-1.pdf');
+  await within(await comments()).findByText('informe-1.pdf');
   await choose('Adjuntar archivo al comentario', pdf());
-  await within(comments).findByText('acta.pdf');
+  await within(await comments()).findByText('acta.pdf');
   expect(calls[0]?.path).toBe('/v1/comments/' + commentId + '/files');
   expect(calls[0]?.body).toEqual({
     name: 'acta.pdf',
@@ -392,6 +392,6 @@ it('offers no comment attachments to other members', async () => {
     files: [fileRow(1, { itemId: null, commentId })],
   });
   open(path);
-  await within(await region('Comentarios')).findByText('informe-1.pdf');
+  await within(await comments()).findByText('informe-1.pdf');
   expect(screen.queryByLabelText('Adjuntar archivo al comentario')).toBeNull();
 });

@@ -2,7 +2,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import type { ResetLinkResponse } from '@gab/shared';
 import { auth, describe, issueLink, session, unwrap } from './api';
+import { VerifiedState } from './account';
+import { Avatar } from './cells';
 import { Form, Notice, useFreshAction } from './forms';
+import { CopyIcon, KeyIcon } from './icons';
 
 const PAGE_SIZE = 25;
 
@@ -23,7 +26,7 @@ function Dialog({
     return () => node.close();
   }, []);
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={close}>
+    <dialog ref={ref} className="modal" aria-labelledby={id} onCancel={close}>
       <h2 id={id}>{title}</h2>
       {children}
       <button className="secondary" onClick={close}>
@@ -60,6 +63,10 @@ export function Users() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const directoryId = useId();
+  const linkId = useId();
+  const users = list.data?.users ?? [];
+  const total = list.data?.total ?? 0;
   async function generate(id: string) {
     setBusy(true);
     setError('');
@@ -80,82 +87,140 @@ export function Users() {
     }
   }
   return (
-    <>
-      <h1>Usuarios</h1>
-      <section>
-        <h2>Crear usuario</h2>
-        <Form
-          keys={['name', 'email']}
-          submit="Crear usuario"
-          onSubmit={async (v) => {
-            await unwrap(auth.admin.createUser(v));
-            await list.refetch();
-            setMessage(
-              'Usuario creado. Genere un enlace para que defina su contraseña.',
-            );
-          }}
-        />
-        {message && <p role="status">{message}</p>}
-      </section>
-      <section>
-        <h2>Directorio</h2>
-        {fresh.prompt}
-        {error && <Notice>{error}</Notice>}
-        {list.isPending ? (
-          <p role="status">Cargando usuarios…</p>
-        ) : list.isError ? (
-          <>
-            <Notice>No se pudo cargar el directorio.</Notice>
-            <button onClick={() => void list.refetch()}>
-              Volver a intentar
-            </button>
-          </>
-        ) : !list.data?.users.length ? (
-          <p>No hay usuarios en esta página.</p>
-        ) : (
-          <ul className="directory">
-            {list.data.users.map((u) => (
-              <li key={u.id}>
-                <h3>{u.name}</h3>
-                <p>{u.email}</p>
-                <p>
-                  {u.role === 'admin' ? 'Administrador' : 'Miembro'} ·{' '}
-                  {u.emailVerified
-                    ? 'Correo verificado'
-                    : 'Correo sin verificar'}{' '}
-                  · {u.banned ? 'Cuenta bloqueada' : 'Cuenta activa'}
-                </p>
-                <div className="actions">
-                  <button
-                    disabled={!!u.banned || busy || !!fresh.prompt}
-                    onClick={() => void generate(u.id)}
-                  >
-                    Generar enlace para definir contraseña
-                  </button>
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      setConfirm({ id: u.id, name: u.name, banned: !!u.banned })
-                    }
-                  >
-                    {u.banned ? 'Desbloquear' : 'Bloquear'}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {offset > 0 && (
-          <button onClick={() => setOffset(offset - PAGE_SIZE)}>
-            Anterior
-          </button>
-        )}
-        {offset + PAGE_SIZE < (list.data?.total ?? 0) && (
-          <button onClick={() => setOffset(offset + PAGE_SIZE)}>
-            Siguiente
-          </button>
-        )}
-      </section>
+    <div className="page users">
+      <header className="page-head">
+        <h1>Usuarios</h1>
+      </header>
+      <div className="users-layout">
+        <section className="users-directory">
+          <h2 id={directoryId} className="sr-only">
+            Directorio
+          </h2>
+          {fresh.prompt}
+          {error && <Notice>{error}</Notice>}
+          {list.isPending ? (
+            <p role="status">Cargando usuarios…</p>
+          ) : list.isError ? (
+            <>
+              <Notice>No se pudo cargar el directorio.</Notice>
+              <button onClick={() => void list.refetch()}>
+                Volver a intentar
+              </button>
+            </>
+          ) : !users.length ? (
+            <p className="empty-note">No hay usuarios en esta página.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table" aria-labelledby={directoryId}>
+                <thead>
+                  <tr>
+                    <th scope="col">Persona</th>
+                    <th scope="col">Rol</th>
+                    <th scope="col">Correo</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">
+                      <span className="sr-only">Acciones</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <td>
+                        <div className="person-cell">
+                          <Avatar id={u.id} name={u.name} />
+                          <div>
+                            <b>{u.name}</b>
+                            <span>{u.email}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        {u.role === 'admin' ? 'Administrador' : 'Miembro'}
+                      </td>
+                      <td>
+                        <VerifiedState verified={u.emailVerified} />
+                      </td>
+                      <td>
+                        <span className={u.banned ? 'chip-blocked' : 'chip-ok'}>
+                          {u.banned ? 'Bloqueado' : 'Activo'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          {/* The short visible label is part of the full name. */}
+                          <button
+                            className="quiet"
+                            aria-label="Generar enlace para definir contraseña"
+                            title="Generar enlace para definir contraseña"
+                            disabled={!!u.banned || busy || !!fresh.prompt}
+                            onClick={() => void generate(u.id)}
+                          >
+                            <KeyIcon />
+                            Enlace
+                          </button>
+                          <button
+                            className={
+                              u.banned ? 'quiet neutral' : 'quiet danger'
+                            }
+                            onClick={() =>
+                              setConfirm({
+                                id: u.id,
+                                name: u.name,
+                                banned: !!u.banned,
+                              })
+                            }
+                          >
+                            {u.banned ? 'Desbloquear' : 'Bloquear'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="pager">
+            {users.length > 0 && (
+              <p>
+                Mostrando {offset + 1}–{offset + users.length} de {total}
+              </p>
+            )}
+            {offset > 0 && (
+              <button
+                className="secondary"
+                onClick={() => setOffset(offset - PAGE_SIZE)}
+              >
+                Anterior
+              </button>
+            )}
+            {offset + PAGE_SIZE < total && (
+              <button
+                className="secondary"
+                onClick={() => setOffset(offset + PAGE_SIZE)}
+              >
+                Siguiente
+              </button>
+            )}
+          </div>
+        </section>
+        <section className="card">
+          <h2>Crear usuario</h2>
+          <Form
+            keys={['name', 'email']}
+            submit="Crear usuario"
+            onSubmit={async (v) => {
+              await unwrap(auth.admin.createUser(v));
+              await list.refetch();
+              setMessage(
+                'Usuario creado. Genere un enlace para que defina su contraseña.',
+              );
+            }}
+          />
+          {message && <p role="status">{message}</p>}
+        </section>
+      </div>
       {confirm && (
         <Dialog
           title={confirm.banned ? 'Desbloquear cuenta' : 'Bloquear cuenta'}
@@ -189,26 +254,30 @@ export function Users() {
             Comparta este enlace solo por un canal de confianza. No se volverá a
             mostrar al cerrar esta ventana.
           </p>
-          <label>
-            Enlace de un solo uso
-            <input
-              readOnly
-              value={link.url}
-              onFocus={(e) => e.target.select()}
-            />
-          </label>
-          <p>Vence: {new Date(link.expiresAt).toLocaleString('es-MX')}</p>
-          <Form
-            keys={[]}
-            submit="Copiar enlace"
-            onSubmit={async () => {
-              await navigator.clipboard.writeText(link.url);
-              setCopied(true);
-            }}
-          />
+          <div className="link-field">
+            <label htmlFor={linkId}>Enlace de un solo uso</label>
+            <div className="link-row">
+              <input
+                id={linkId}
+                readOnly
+                value={link.url}
+                onFocus={(e) => e.target.select()}
+              />
+              <Form
+                keys={[]}
+                submit="Copiar enlace"
+                icon={<CopyIcon />}
+                onSubmit={async () => {
+                  await navigator.clipboard.writeText(link.url);
+                  setCopied(true);
+                }}
+              />
+            </div>
+            <p>Vence: {new Date(link.expiresAt).toLocaleString('es-MX')}</p>
+          </div>
           {copied && <p role="status">Enlace copiado.</p>}
         </Dialog>
       )}
-    </>
+    </div>
   );
 }
