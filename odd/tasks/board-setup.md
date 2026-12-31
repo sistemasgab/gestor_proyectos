@@ -44,6 +44,8 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 
 - 2026-12-31: T1 parent check in Chromium against the local API (light, dark, 375 px): focus moves in and returns, a created board opens with its group, no console errors. Found and fixed: long board names widened the sidebar list (scroll width 263 = client width after the fix). Web 228/228, typecheck, lint, format and build ok. Test boards archived. Not checked in the browser: workspace creation.
 
+- 2026-12-31: T1 native review (medium, base `origin/main`): granted, one reliability lens, approved and acknowledged (lineage `review-316e361711d68aac`). Two warnings: key rotation after a successful create has no test (checked in `api.ts:177`: it does rotate); focus falls to the body when the empty-state button that opened the dialog disappears (minor, open).
+
 ## Next step
 
 T2 (columns), on a new branch stacked on T1.
