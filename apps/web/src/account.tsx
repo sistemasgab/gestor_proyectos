@@ -150,7 +150,7 @@ export function Home() {
           </Link>
         </aside>
       )}
-      <Projects />
+      <Projects admin={user.role === 'admin'} />
     </div>
   );
 }

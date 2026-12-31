@@ -548,6 +548,46 @@ body {
   font-size: 0.6875rem;
   font-weight: 700;
 }
+/* The workspace and its create-board button share one row. */
+.workspace-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.workspace-row .workspace-name {
+  flex: 1;
+  min-width: 0;
+}
+.workspace-add {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  border-radius: 6px;
+}
+/* Reads as one more sidebar entry, under the last workspace. */
+.sidebar-create {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2rem;
+  margin-top: 0.75rem;
+  padding: 0 0.625rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: inherit;
+  font-weight: 500;
+  text-align: start;
+}
+.sidebar-create:hover {
+  filter: none;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
 .sidebar .sidebar-heading {
   padding: 0.875rem 0.625rem 0.375rem;
   color: var(--muted);
@@ -2295,13 +2335,68 @@ dialog.modal input {
   color: var(--ink);
   font-size: inherit;
 }
-.page input[aria-invalid='true'] {
+dialog.modal textarea {
+  display: block;
+  box-sizing: border-box;
+  min-height: 4.5rem;
+  margin-top: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font-size: inherit;
+  line-height: 1.5;
+}
+/* A group of radio buttons, each with its explanation. */
+.choices {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.choices legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-weight: 500;
+}
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.choice b {
+  font-weight: 600;
+}
+.choice small {
+  margin-top: 0.125rem;
+  font-weight: 400;
+}
+dialog.modal .choice input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0.125rem 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.page input[aria-invalid='true'],
+dialog.modal [aria-invalid='true'] {
   border-color: var(--danger);
 }
-.page input[aria-invalid='true'] + small {
+.page input[aria-invalid='true'] + small,
+dialog.modal [aria-invalid='true'] + small {
   color: var(--danger);
 }
-.page small {
+.page small,
+dialog.modal small {
   font-size: 0.75rem;
 }
 .card {
@@ -2375,8 +2470,25 @@ dialog.modal input {
 .projects > section + section {
   margin-top: 1.5rem;
 }
+.workspace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+.empty-note p {
+  margin: 0;
+}
+.empty-note p + p {
+  margin-top: 0.25rem;
+}
+.empty-note button {
+  margin-top: 0.75rem;
+}
 .projects h3 {
-  margin: 0 0 0.5rem;
+  margin: 0;
   color: var(--muted);
 }
 .table-wrap {
@@ -2698,7 +2810,8 @@ dialog.modal .link-row button {
 /* Phones zoom the page on fields set below 16px. */
 @media (max-width: 48rem) {
   .page input,
-  dialog.modal input {
+  dialog.modal input,
+  dialog.modal textarea {
     font-size: 1rem;
   }
   .page input[autocomplete='one-time-code'] {
@@ -2728,8 +2841,13 @@ dialog.modal .link-row button {
   .page input[autocomplete='one-time-code'] {
     height: 3rem;
   }
-  .board-link {
+  .board-link,
+  .workspace-add,
+  .sidebar-create {
     min-height: 2.5rem;
+  }
+  .workspace-add {
+    width: 2.5rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
