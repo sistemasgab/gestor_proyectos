@@ -27,9 +27,9 @@ Out: Kanban, calendar, "Mi trabajo", global search, sidebar board search, templa
 ## Tasks
 
 - [x] T1 Create workspaces and boards: sidebar and home entry points, dialogs, open the new board with a first group.
-- [ ] T2 Columns. One PR, stacked on T1.
-  - [ ] T2a Type picker from a "+" at the end of the table header, visible in empty groups too; one click adds the column with a usable default title and settings.
-  - [ ] T2b Column menu: rename, edit status labels and dropdown options, number format, move left or right, archive.
+- [x] T2 Columns. One PR, stacked on T1.
+  - [x] T2a Type picker from a "+" at the end of the table header, visible in empty groups too; one click adds the column with a usable default title and settings.
+  - [x] T2b Column menu: rename, edit status labels and dropdown options, number format, move left or right, archive.
 - [ ] T3 Share: members dialog, add people, change roles, remove access. Includes adding people to a workspace: found in T1, no screen does it, and without it a new user or a non-member admin cannot be added to a board or create one.
 - [ ] T4 Rename and archive boards and groups; edit the board description and visibility.
 
@@ -50,6 +50,9 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 
 - 2026-12-31: T2 started. Route: delegated direct (table header, dialogs, styles and tests). The user confirmed the plan order after hitting the non-member message as a system administrator; adding people to a workspace stays in T3.
 
+- 2026-12-31: T2a done in `533543f`, T2b in `4bd196b`. RED: 20 of 20 tests in `columns.test.tsx` failed before T2a, and the 20 added for T2b failed before T2b. GREEN: 40 of 40; final full web run 268 of 268; typecheck, lint (one known warning), build and `format:check` passed. About 2,200 added lines (840 of them tests), over the forecast: the picker, five dialogs and their styles. Decisions: the picker and the menu are modal dialogs next to their button, so no scrolling table clips them; archiving uses `DELETE`, which is safe to repeat; a removed label in a filter reads "Valor no disponible".
+- 2026-12-31: T2 gaps. Browser check by the parent pending (light, dark, narrow viewport, popover position). `notifications.test.tsx` > "toggles an entry between read and unread" fails at random, also before T2 and when its file runs alone; not fixed here. Saving labels or options sends the whole list, so the last of two simultaneous owners wins. A task whose only status was a removed label keeps the old id in the API until someone picks a new value, so "está vacío" does not match it.
+
 ## Next step
 
-T2 on `feat/board-setup-columns`.
+T2 browser check and review, then T3.
