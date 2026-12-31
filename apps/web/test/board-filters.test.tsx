@@ -144,7 +144,7 @@ it('limits the builder to 10 clauses', async () => {
 });
 
 it('counts the active filters on the toggle and lists them in the panel', async () => {
-  boardHandlers();
+  const requests = boardHandlers();
   open(boardPath);
   const bar = await toolbar();
   const toggle = within(bar).getByRole('button', { name: 'Filtrar' });
@@ -187,6 +187,8 @@ it('counts the active filters on the toggle and lists them in the panel', async 
   expect(within(bar).queryByRole('group', { name: 'Filtros' })).toBeNull();
   expect(active.getAttribute('aria-expanded')).toBe('false');
   expect(active.classList.contains('selected')).toBe(true);
+  // Let the filtered request land here; late, it would reach the next test.
+  await waitFor(() => expect(lastFilter(requests)).toHaveLength(2));
 });
 
 it.each([
