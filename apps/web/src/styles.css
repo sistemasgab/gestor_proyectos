@@ -478,6 +478,8 @@ body {
 }
 .sidebar ul {
   display: grid;
+  /* Long board names end in an ellipsis instead of widening the list. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.125rem;
   margin: 0;
   padding: 0;

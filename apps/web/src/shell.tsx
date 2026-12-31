@@ -101,7 +101,9 @@ function WorkspaceBoards({
                   style={{ background: swatch(board.id) }}
                   aria-hidden="true"
                 />
-                <span className="nav-label">{board.name}</span>
+                <span className="nav-label" title={board.name}>
+                  {board.name}
+                </span>
               </Link>
             </li>
           ))}

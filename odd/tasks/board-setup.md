@@ -28,7 +28,7 @@ Out: Kanban, calendar, "Mi trabajo", global search, sidebar board search, templa
 
 - [x] T1 Create workspaces and boards: sidebar and home entry points, dialogs, open the new board with a first group.
 - [ ] T2 Columns: type picker, create, rename, edit labels, reorder and archive.
-- [ ] T3 Share: members dialog, add people, change roles, remove access.
+- [ ] T3 Share: members dialog, add people, change roles, remove access. Includes adding people to a workspace: found in T1, no screen does it, and without it a new user or a non-member admin cannot be added to a board or create one.
 - [ ] T4 Rename and archive boards and groups; edit the board description and visibility.
 
 Checks per task: RTL + MSW tests written first, full web suite, typecheck, lint, format and build. A browser check belongs to the human.
@@ -41,6 +41,8 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 
 - 2026-12-31: plan created. T1 route: delegated direct (2+ non-trivial files).
 - 2026-12-31: T1 done in `47ef6b5`. RED: 23 of 23 tests in `create-board.test.tsx` failed before the code. GREEN: 23 of 23, and the full web suite 228 of 228; typecheck, lint (one known warning), build and `format:check` passed. Closing the dialog during a request cancels only the navigation. The first group uses the board id as its `Idempotency-Key`, so a replayed create adds no second group. Pending: browser check by the human (light, dark, narrow viewport). Gap: the web has no screen to add workspace members, so a global admin who gets the non-member 409 still needs the API.
+
+- 2026-12-31: T1 parent check in Chromium against the local API (light, dark, 375 px): focus moves in and returns, a created board opens with its group, no console errors. Found and fixed: long board names widened the sidebar list (scroll width 263 = client width after the fix). Web 228/228, typecheck, lint, format and build ok. Test boards archived. Not checked in the browser: workspace creation.
 
 ## Next step
 
