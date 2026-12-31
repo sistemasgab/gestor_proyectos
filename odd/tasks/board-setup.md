@@ -26,7 +26,7 @@ Out: Kanban, calendar, "Mi trabajo", global search, sidebar board search, templa
 
 ## Tasks
 
-- [ ] T1 Create workspaces and boards: sidebar and home entry points, dialogs, open the new board with a first group.
+- [x] T1 Create workspaces and boards: sidebar and home entry points, dialogs, open the new board with a first group.
 - [ ] T2 Columns: type picker, create, rename, edit labels, reorder and archive.
 - [ ] T3 Share: members dialog, add people, change roles, remove access.
 - [ ] T4 Rename and archive boards and groups; edit the board description and visibility.
@@ -40,7 +40,8 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 ## Progress
 
 - 2026-12-31: plan created. T1 route: delegated direct (2+ non-trivial files).
+- 2026-12-31: T1 done in `47ef6b5`. RED: 23 of 23 tests in `create-board.test.tsx` failed before the code. GREEN: 23 of 23, and the full web suite 228 of 228; typecheck, lint (one known warning), build and `format:check` passed. Closing the dialog during a request cancels only the navigation. The first group uses the board id as its `Idempotency-Key`, so a replayed create adds no second group. Pending: browser check by the human (light, dark, narrow viewport). Gap: the web has no screen to add workspace members, so a global admin who gets the non-member 409 still needs the API.
 
 ## Next step
 
-T1 on `feat/board-setup-create`.
+T2 (columns), on a new branch stacked on T1.
