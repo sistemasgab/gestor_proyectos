@@ -32,7 +32,9 @@ export const server = setupServer(
 // Registers the shared MSW and DOM lifecycle for the calling test file.
 export function setupScreens() {
   beforeAll(async () => {
-    server.listen();
+    // A stray request must fail here, not reach a dev server on this port: its
+    // 401 would end the session of whichever test runs next.
+    server.listen({ onUnhandledFrame: 'error' });
     ({ createApp } = await import('../src/router'));
     window.scrollTo = vi.fn();
     // jsdom does not implement the native dialog top layer.
