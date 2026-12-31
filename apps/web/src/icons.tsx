@@ -169,3 +169,50 @@ export const ArrowLeftIcon = () => (
     <path d="M13 8H3M7 4 3 8l4 4" />
   </Icon>
 );
+export const StatusIcon = () => (
+  <Icon>
+    <circle cx="8" cy="8" r="5.75" />
+    <circle cx="8" cy="8" r="1" />
+  </Icon>
+);
+export const CalendarIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+    <path d="M2.5 6.75h11M5.5 2v2.75M10.5 2v2.75" />
+  </Icon>
+);
+export const HashIcon = () => (
+  <Icon>
+    <path d="M6.5 2.5 5 13.5M11 2.5l-1.5 11M3 6h10.5M2.5 10H13" />
+  </Icon>
+);
+export const TextIcon = () => (
+  <Icon>
+    <path d="M3 5V3h10v2M8 3v10M6.25 13h3.5" />
+  </Icon>
+);
+export const ListIcon = () => (
+  <Icon>
+    <path d="M6 4h7.5M6 8h7.5M6 12h7.5M2.75 4h.01M2.75 8h.01M2.75 12h.01" />
+  </Icon>
+);
+export const ArrowRightIcon = () => (
+  <Icon>
+    <path d="M3 8h10M9 4l4 4-4 4" />
+  </Icon>
+);
+export const ArrowUpIcon = () => (
+  <Icon>
+    <path d="M8 13V3M4 7l4-4 4 4" />
+  </Icon>
+);
+export const ArrowDownIcon = () => (
+  <Icon>
+    <path d="M8 3v10M4 9l4 4 4-4" />
+  </Icon>
+);
+export const MoreIcon = () => (
+  <Icon>
+    <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
+  </Icon>
+);
