@@ -27,7 +27,9 @@ Out: Kanban, calendar, "Mi trabajo", global search, sidebar board search, templa
 ## Tasks
 
 - [x] T1 Create workspaces and boards: sidebar and home entry points, dialogs, open the new board with a first group.
-- [ ] T2 Columns: type picker, create, rename, edit labels, reorder and archive.
+- [x] T2 Columns. One PR, stacked on T1.
+  - [x] T2a Type picker from a "+" at the end of the table header, visible in empty groups too; one click adds the column with a usable default title and settings.
+  - [x] T2b Column menu: rename, edit status labels and dropdown options, number format, move left or right, archive.
 - [ ] T3 Share: members dialog, add people, change roles, remove access. Includes adding people to a workspace: found in T1, no screen does it, and without it a new user or a non-member admin cannot be added to a board or create one.
 - [ ] T4 Rename and archive boards and groups; edit the board description and visibility.
 
@@ -46,6 +48,16 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 
 - 2026-12-31: T1 native review (medium, base `origin/main`): granted, one reliability lens, approved and acknowledged (lineage `review-316e361711d68aac`). Two warnings: key rotation after a successful create has no test (checked in `api.ts:177`: it does rotate); focus falls to the body when the empty-state button that opened the dialog disappears (minor, open).
 
+- 2026-12-31: T2 started. Route: delegated direct (table header, dialogs, styles and tests). The user confirmed the plan order after hitting the non-member message as a system administrator; adding people to a workspace stays in T3.
+
+- 2026-12-31: T2a done in `533543f`, T2b in `4bd196b`. RED: 20 of 20 tests in `columns.test.tsx` failed before T2a, and the 20 added for T2b failed before T2b. GREEN: 40 of 40; final full web run 268 of 268; typecheck, lint (one known warning), build and `format:check` passed. About 2,200 added lines (840 of them tests), over the forecast: the picker, five dialogs and their styles. Decisions: the picker and the menu are modal dialogs next to their button, so no scrolling table clips them; archiving uses `DELETE`, which is safe to repeat; a removed label in a filter reads "Valor no disponible".
+- 2026-12-31: T2 gaps. Browser check by the parent pending (light, dark, narrow viewport, popover position). `notifications.test.tsx` > "toggles an entry between read and unread" fails at random, also before T2 and when its file runs alone; not fixed here. Saving labels or options sends the whole list, so the last of two simultaneous owners wins. A task whose only status was a removed label keeps the old id in the API until someone picks a new value, so "está vacío" does not match it.
+
+- 2026-12-31: T2 parent check in Chromium against the local API (light, dark, 375 px): all eight types added to an empty group, dropdown options, label removal warning, move, archive and focus return; order kept after a reload, no console errors, no page overflow. The test board was archived. Open: the task name column scrolls out of view on wide boards; `notifications.test.tsx` "toggles an entry between read and unread" is flaky (cause not confirmed).
+
+- 2026-12-31: T2 native review (medium, base T1): granted, one reliability lens, approved and acknowledged (lineage `review-f6d1d40a82720c92`). Advisory, open: no test for a request that finishes after another panel opened; the popover does not follow a scroll of the table while open; focus return waits one timer tick.
+- 2026-12-31: flaky "toggles an entry between read and unread" explained and fixed: with `pnpm dev` running, unhandled test requests reached it and its 401 ended the next test's session. `onUnhandledFrame: 'error'` in `test/support.tsx`: 3/15 failures before, 0/45 after; web 268/268 four times with the dev server up.
+
 ## Next step
 
-T2 (columns), on a new branch stacked on T1.
+T3 (share, including adding people to a workspace) after the T2 PR.

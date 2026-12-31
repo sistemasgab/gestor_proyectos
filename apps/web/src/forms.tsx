@@ -25,6 +25,11 @@ const boardDescription = boardFields.description.unwrap().unwrap();
 export const fields = {
   taskName: { label: 'Nueva tarea', schema: title, maxLength: 255 },
   groupName: { label: 'Nuevo grupo', schema: title, maxLength: 255 },
+  columnTitle: {
+    label: 'Nombre de la columna',
+    schema: title,
+    maxLength: 255,
+  },
   itemName: { label: 'Nombre de la tarea', schema: title, maxLength: 255 },
   boardName: {
     label: 'Nombre del tablero',

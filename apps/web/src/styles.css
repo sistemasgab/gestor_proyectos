@@ -1188,6 +1188,59 @@ main:has(.board) {
 .board-table tbody tr:hover td {
   background: var(--panel);
 }
+/* The title stays centered: the menu button takes the same room on the right
+   as the padding does on the left. */
+.column-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-inline: 1.25rem -0.5rem;
+}
+.board-view .column-menu-button {
+  flex: none;
+  width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.board-view .column-menu-button:hover,
+.board-view .column-menu-button[aria-expanded='true'] {
+  filter: none;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .board-view .column-menu-button {
+    width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
+/* The last header cell adds a column; the cells under it stay blank. */
+.board-table .column-add {
+  width: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0;
+}
+.board-view .column-add button {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.board-view .column-add button:hover,
+.board-view .column-add button[aria-expanded='true'] {
+  filter: none;
+  background: var(--accent-soft);
+}
+.board-view .column-add button:focus-visible {
+  outline-offset: -2px;
+}
 .cell-value,
 .board-view .cell-button {
   display: flex;
@@ -2235,6 +2288,132 @@ dialog.sheet::backdrop {
     transition: none !important;
   }
 }
+/* Popovers: small panels in the top layer, placed next to their opener. */
+dialog.popover {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: calc(100vw - 1rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 0.5rem 1.5rem -0.25rem color-mix(in srgb, var(--shade) 20%, transparent);
+  font-size: 0.8125rem;
+}
+dialog.popover::backdrop {
+  background: transparent;
+}
+.popover :focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
+}
+.popover [role='alert'],
+.popover [role='status'] {
+  margin: 0;
+}
+.popover button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 400;
+  text-align: start;
+  transition: background-color 150ms ease-out;
+}
+.popover button:hover:not(:disabled) {
+  filter: none;
+  background: var(--accent-soft);
+}
+.popover button:disabled {
+  cursor: not-allowed;
+}
+.column-menu {
+  display: grid;
+  gap: 0.125rem;
+  box-sizing: border-box;
+  width: 15rem;
+  max-width: 100%;
+  padding: 0.375rem;
+}
+.column-menu .icon {
+  color: var(--muted);
+}
+.column-menu p {
+  padding: 0.375rem 0.5rem;
+}
+.type-picker {
+  display: grid;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(23.75rem, calc(100vw - 1rem));
+  padding: 1rem;
+}
+.type-search {
+  position: relative;
+}
+.type-search .icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.625rem;
+  margin-block: auto;
+  color: var(--muted);
+  pointer-events: none;
+}
+.type-search input {
+  box-sizing: border-box;
+  height: 2.125rem;
+  min-height: 2.125rem;
+  margin: 0;
+  padding: 0 0.625rem 0 2rem;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: inherit;
+}
+.type-picker .type-title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.type-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.type-list button {
+  min-height: 2.5rem;
+}
+.type-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--fill-ink);
+}
+@media (max-width: 48rem) {
+  .type-search input {
+    font-size: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popover * {
+    transition: none !important;
+  }
+}
 /* Account and admin pages (home, users, email). They share the 13px scale of
    the chrome; everything is scoped under .page, and the admin dialogs under
    dialog.modal, so the board, the item panel and the sign-in screens keep
@@ -2336,6 +2515,71 @@ dialog.modal input {
   border-radius: 6px;
   color: var(--ink);
   font-size: inherit;
+}
+/* A list of names to edit, one row each. */
+.entries {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0;
+  list-style: none;
+}
+.entries:not(:empty) + button {
+  margin-top: 0.5rem;
+}
+.entries li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+dialog.modal .entries input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+/* A label's name on its own color, as the board shows it. */
+dialog.modal .entry-name {
+  background: var(--fill, var(--surface));
+  color: var(--fill-ink, var(--ink));
+}
+dialog.modal .entries input[type='color'] {
+  flex: none;
+  width: 2.25rem;
+  padding: 0.25rem;
+  cursor: pointer;
+}
+.entries-warning:not(:empty) {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--danger-soft);
+  color: var(--ink);
+}
+.entries-warning:empty {
+  margin: 0;
+}
+dialog.modal select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.25rem;
+  margin-top: 0.375rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: inherit;
+}
+dialog.modal .entries button {
+  flex: none;
+  width: 2rem;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+dialog.modal .entries button:hover:not(:disabled) {
+  filter: none;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 dialog.modal textarea {
   display: block;
@@ -2813,6 +3057,7 @@ dialog.modal .link-row button {
 @media (max-width: 48rem) {
   .page input,
   dialog.modal input,
+  dialog.modal select,
   dialog.modal textarea {
     font-size: 1rem;
   }
@@ -2831,6 +3076,7 @@ dialog.modal .link-row button {
 @media (pointer: coarse) {
   .page button,
   .page .button,
+  .popover button,
   dialog.modal button,
   dialog.modal .link-row button {
     min-height: 2.5rem;

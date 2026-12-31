@@ -6,7 +6,6 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { boardSchema, groupSchema, workspaceSchema } from '@gab/shared';
@@ -18,61 +17,12 @@ import {
   useIdempotentAction,
 } from './api';
 import { workspaceBoardsQuery, workspacesQuery } from './boards';
+import { Dialog } from './dialog';
 import { Form, UserMessage } from './forms';
 
 type Workspace = { id: string; name: string };
 type Visibility = 'private' | 'workspace';
 type Run = ReturnType<typeof useIdempotentAction>;
-
-// A centered modal on the native dialog. It renders on the body because its
-// opener may sit in the sidebar, which narrow viewports hide.
-function Dialog({
-  title,
-  opener,
-  close,
-  children,
-}: {
-  title: string;
-  opener: HTMLElement;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  useEffect(() => {
-    const node = ref.current!;
-    node.showModal();
-    node.querySelector('input')?.focus();
-    return () => {
-      node.close();
-      // The browser restores focus only while the dialog is still in the page.
-      opener.focus();
-    };
-  }, [opener]);
-  return createPortal(
-    <dialog
-      ref={ref}
-      className="modal"
-      aria-labelledby={id}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
-        e.preventDefault();
-        close();
-      }}
-    >
-      <h2 id={id}>{title}</h2>
-      {children}
-      <button type="button" className="secondary" onClick={close}>
-        Cancelar
-      </button>
-    </dialog>,
-    document.body,
-  );
-}
 
 // The dialog and the function that opens it, so several buttons can share one
 // dialog that outlives them. The idempotency key lives here too: reopening the

@@ -41,6 +41,12 @@ import {
   useIdempotentAction,
 } from './api';
 import { CellValue, paletteColor, type Column } from './cells';
+import {
+  AddColumnButton,
+  ColumnHeader,
+  ColumnTools,
+  useColumnTools,
+} from './columns';
 import { useCreateBoard, useCreateWorkspace } from './create-board';
 import { EditableCell, type Item } from './editors';
 import { Form, UserMessage } from './forms';
@@ -318,6 +324,7 @@ export function Board({
   const can = new Set(archived ? [] : detail.data.capabilities);
   const canEdit = can.has('item.write');
   const canGroup = can.has('group.write');
+  const canColumn = can.has('column.write');
   const empty =
     groups.data.length > 0 && groups.data.every((g) => counts[g.id] === 0);
   // Reuses the add-task form of the first expanded group, expanding the first
@@ -372,31 +379,39 @@ export function Board({
           />
         </div>
         {groups.data.length > 0 && (
-          <BoardReorder
+          <ColumnTools
             boardId={boardId}
-            view={{ q: search.q, filter }}
-            groups={groups.data}
+            columns={columns.data}
+            enabled={canColumn}
           >
-            {groups.data.map((group) => (
-              <GroupSection
-                key={group.id}
-                path={path}
-                boardId={boardId}
-                group={group}
-                columns={columns.data}
-                people={people.data}
-                canEdit={canEdit}
-                canMove={canGroup}
-                search={search}
-                filter={filter}
-                onRejected={() => setRejected(filter)}
-                onCount={reportCount}
-                collapsed={collapsed.has(group.id)}
-                onToggle={() => toggle(group.id)}
-                focusAdd={addFocus.groupId === group.id ? addFocus.request : 0}
-              />
-            ))}
-          </BoardReorder>
+            <BoardReorder
+              boardId={boardId}
+              view={{ q: search.q, filter }}
+              groups={groups.data}
+            >
+              {groups.data.map((group) => (
+                <GroupSection
+                  key={group.id}
+                  path={path}
+                  boardId={boardId}
+                  group={group}
+                  columns={columns.data}
+                  people={people.data}
+                  canEdit={canEdit}
+                  canMove={canGroup}
+                  search={search}
+                  filter={filter}
+                  onRejected={() => setRejected(filter)}
+                  onCount={reportCount}
+                  collapsed={collapsed.has(group.id)}
+                  onToggle={() => toggle(group.id)}
+                  focusAdd={
+                    addFocus.groupId === group.id ? addFocus.request : 0
+                  }
+                />
+              ))}
+            </BoardReorder>
+          </ColumnTools>
         )}
         {groups.data.length === 0 ? (
           <div className="board-empty">
@@ -412,6 +427,12 @@ export function Board({
                 <p>
                   Escriba su primera tarea en «Nueva tarea» y pulse «Agregar
                   tarea».
+                </p>
+              )}
+              {canColumn && (
+                <p>
+                  Use el botón + de la tabla para agregar las columnas que
+                  necesite: estado, personas, fecha.
                 </p>
               )}
             </div>
@@ -581,22 +602,27 @@ function GroupSection({
       <div id={body} hidden={collapsed} className="group-body">
         {collapsed ? null : items.isPending ? (
           <Loading />
-        ) : rows.length > 0 ? (
-          <ItemTable
-            labelledBy={heading}
-            boardId={boardId}
-            items={rows}
-            columns={columns}
-            people={people}
-            canEdit={canEdit}
-            search={search}
-          />
-        ) : items.isError ? null : (
-          <p>
-            {filtered
-              ? 'Ninguna tarea coincide con los filtros.'
-              : 'Este grupo no tiene tareas.'}
-          </p>
+        ) : rows.length === 0 && items.isError ? null : (
+          <>
+            {/* Empty groups keep the header: columns are added from it. */}
+            <ItemTable
+              labelledBy={heading}
+              groupName={group.name}
+              boardId={boardId}
+              items={rows}
+              columns={columns}
+              people={people}
+              canEdit={canEdit}
+              search={search}
+            />
+            {rows.length === 0 && (
+              <p>
+                {filtered
+                  ? 'Ninguna tarea coincide con los filtros.'
+                  : 'Este grupo no tiene tareas.'}
+              </p>
+            )}
+          </>
         )}
         {/* A failed "Cargar más" keeps the loaded rows; the button retries.
             Rejected filters are reported once, above the groups. */}
@@ -644,6 +670,7 @@ function GroupSection({
 
 function ItemTable({
   labelledBy,
+  groupName,
   boardId,
   items,
   columns,
@@ -652,6 +679,7 @@ function ItemTable({
   search,
 }: {
   labelledBy: string;
+  groupName: string;
   boardId: string;
   items: Item[];
   columns: Column[];
@@ -659,6 +687,7 @@ function ItemTable({
   canEdit: boolean;
   search: BoardSearch;
 }) {
+  const canColumn = useColumnTools() !== null;
   const defs = useMemo<ColumnDef<Item>[]>(
     () => [
       {
@@ -716,14 +745,29 @@ function ItemTable({
         <thead>
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
-              {headerGroup.headers.map((header) => (
-                <th key={header.id} scope="col">
-                  {flexRender(
-                    header.column.columnDef.header,
-                    header.getContext(),
-                  )}
+              {headerGroup.headers.map((header) => {
+                const column = columns.find((c) => c.id === header.id);
+                return (
+                  // Named by the title alone, without its menu button.
+                  <th key={header.id} scope="col" aria-label={column?.title}>
+                    {/* Not through flexRender, which remounts a header (and
+                        drops its focus) whenever the definitions change. */}
+                    {column ? (
+                      <ColumnHeader column={column} groupName={groupName} />
+                    ) : (
+                      flexRender(
+                        header.column.columnDef.header,
+                        header.getContext(),
+                      )
+                    )}
+                  </th>
+                );
+              })}
+              {canColumn && (
+                <th scope="col" className="column-add">
+                  <AddColumnButton groupName={groupName} />
                 </th>
-              ))}
+              )}
             </tr>
           ))}
         </thead>
@@ -740,6 +784,7 @@ function ItemTable({
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </td>
                 ))}
+                {canColumn && <td className="column-add" />}
               </SortableRow>
             ))}
           </SortableItems>
