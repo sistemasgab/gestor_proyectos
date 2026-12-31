@@ -1188,6 +1188,29 @@ main:has(.board) {
 .board-table tbody tr:hover td {
   background: var(--panel);
 }
+/* The last header cell adds a column; the cells under it stay blank. */
+.board-table .column-add {
+  width: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0;
+}
+.board-view .column-add button {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.board-view .column-add button:hover,
+.board-view .column-add button[aria-expanded='true'] {
+  filter: none;
+  background: var(--accent-soft);
+}
+.board-view .column-add button:focus-visible {
+  outline-offset: -2px;
+}
 .cell-value,
 .board-view .cell-button {
   display: flex;
@@ -2235,6 +2258,115 @@ dialog.sheet::backdrop {
     transition: none !important;
   }
 }
+/* Popovers: small panels in the top layer, placed next to their opener. */
+dialog.popover {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: calc(100vw - 1rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 0.5rem 1.5rem -0.25rem color-mix(in srgb, var(--shade) 20%, transparent);
+  font-size: 0.8125rem;
+}
+dialog.popover::backdrop {
+  background: transparent;
+}
+.popover :focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
+}
+.popover [role='alert'],
+.popover [role='status'] {
+  margin: 0;
+}
+.popover button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 400;
+  text-align: start;
+  transition: background-color 150ms ease-out;
+}
+.popover button:hover:not(:disabled) {
+  filter: none;
+  background: var(--accent-soft);
+}
+.type-picker {
+  display: grid;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(23.75rem, calc(100vw - 1rem));
+  padding: 1rem;
+}
+.type-search {
+  position: relative;
+}
+.type-search .icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.625rem;
+  margin-block: auto;
+  color: var(--muted);
+  pointer-events: none;
+}
+.type-search input {
+  box-sizing: border-box;
+  height: 2.125rem;
+  min-height: 2.125rem;
+  margin: 0;
+  padding: 0 0.625rem 0 2rem;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: inherit;
+}
+.type-picker .type-title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.type-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.type-list button {
+  min-height: 2.5rem;
+}
+.type-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--fill-ink);
+}
+@media (max-width: 48rem) {
+  .type-search input {
+    font-size: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popover * {
+    transition: none !important;
+  }
+}
 /* Account and admin pages (home, users, email). They share the 13px scale of
    the chrome; everything is scoped under .page, and the admin dialogs under
    dialog.modal, so the board, the item panel and the sign-in screens keep
@@ -2336,6 +2468,38 @@ dialog.modal input {
   border-radius: 6px;
   color: var(--ink);
   font-size: inherit;
+}
+/* A list of names to edit, one row each. */
+.entries {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0;
+  list-style: none;
+}
+.entries:not(:empty) + button {
+  margin-top: 0.5rem;
+}
+.entries li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+dialog.modal .entries input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+dialog.modal .entries button {
+  flex: none;
+  width: 2rem;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+dialog.modal .entries button:hover:not(:disabled) {
+  filter: none;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 dialog.modal textarea {
   display: block;
