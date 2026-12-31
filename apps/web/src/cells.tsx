@@ -94,7 +94,7 @@ export function fillStyle(color: string | null | undefined) {
 
 // The design palette, for groups and people that carry no color of their own:
 // each id always gets the same one.
-const PALETTE = ['#2f6fb7', '#7b4fa6', '#b4610b', '#1f8a5b', '#c0392f'];
+export const PALETTE = ['#2f6fb7', '#7b4fa6', '#b4610b', '#1f8a5b', '#c0392f'];
 export function paletteColor(id: string) {
   let sum = 0;
   for (const char of id) sum += char.charCodeAt(0);

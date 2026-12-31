@@ -41,7 +41,12 @@ import {
   useIdempotentAction,
 } from './api';
 import { CellValue, paletteColor, type Column } from './cells';
-import { AddColumnButton, ColumnTools, useColumnTools } from './columns';
+import {
+  AddColumnButton,
+  ColumnHeader,
+  ColumnTools,
+  useColumnTools,
+} from './columns';
 import { useCreateBoard, useCreateWorkspace } from './create-board';
 import { EditableCell, type Item } from './editors';
 import { Form, UserMessage } from './forms';
@@ -740,14 +745,24 @@ function ItemTable({
         <thead>
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
-              {headerGroup.headers.map((header) => (
-                <th key={header.id} scope="col">
-                  {flexRender(
-                    header.column.columnDef.header,
-                    header.getContext(),
-                  )}
-                </th>
-              ))}
+              {headerGroup.headers.map((header) => {
+                const column = columns.find((c) => c.id === header.id);
+                return (
+                  // Named by the title alone, without its menu button.
+                  <th key={header.id} scope="col" aria-label={column?.title}>
+                    {/* Not through flexRender, which remounts a header (and
+                        drops its focus) whenever the definitions change. */}
+                    {column ? (
+                      <ColumnHeader column={column} groupName={groupName} />
+                    ) : (
+                      flexRender(
+                        header.column.columnDef.header,
+                        header.getContext(),
+                      )
+                    )}
+                  </th>
+                );
+              })}
               {canColumn && (
                 <th scope="col" className="column-add">
                   <AddColumnButton groupName={groupName} />

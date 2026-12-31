@@ -21,6 +21,7 @@ type Op = ItemFilter['op'];
 export const MAX_FILTERS = 10;
 const SEARCH_DELAY_MS = 300;
 const ME = 'me';
+const UNKNOWN_VALUE = 'Valor no disponible';
 const query = z
   .string()
   .trim()
@@ -118,7 +119,8 @@ function filterValues(
       return clause.value.map(
         (id) =>
           options.find((o) => o.id === id) ?? {
-            label: column?.type === 'people' ? UNKNOWN_PERSON : id,
+            // The column or the label may be gone since the filter was made.
+            label: column?.type === 'people' ? UNKNOWN_PERSON : UNKNOWN_VALUE,
           },
       );
     }
@@ -380,8 +382,9 @@ function FilterBuilder({
   onCancel: () => void;
 }) {
   const ids = { column: useId(), op: useId(), value: useId() };
-  const [columnId, setColumnId] = useState(columns[0]?.id ?? '');
-  const column = columns.find((c) => c.id === columnId);
+  const [chosenId, setChosenId] = useState('');
+  // Columns can be added or archived while the builder is open.
+  const column = columns.find((c) => c.id === chosenId) ?? columns[0];
   const ops = column ? opsFor(column) : [];
   const [chosenOp, setOp] = useState<Op | ''>('');
   const op = chosenOp && ops.includes(chosenOp) ? chosenOp : ops[0];
@@ -390,11 +393,12 @@ function FilterBuilder({
   const [error, setError] = useState('');
   if (!column || !op)
     return <p className="filter-note">No hay columnas para filtrar.</p>;
+  const columnId = column.id;
   const options = choices(column, people);
   const submit = () => {
     const value =
       op === 'any_of'
-        ? selected
+        ? selected.filter((id) => options.some((o) => o.id === id))
         : op === 'eq' || op === 'lt' || op === 'gt'
           ? text.trim() === ''
             ? NaN
@@ -430,7 +434,7 @@ function FilterBuilder({
           id={ids.column}
           value={columnId}
           onChange={(e) => {
-            setColumnId(e.target.value);
+            setChosenId(e.target.value);
             setSelected([]);
             setText('');
             setError('');

@@ -8,24 +8,45 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import { arrayMove } from '@dnd-kit/sortable';
 import { useQueryClient } from '@tanstack/react-query';
-import { columnSchema, type ColumnType } from '@gab/shared';
+import type { z } from 'zod';
 import {
+  columnSchema,
+  type ColumnType,
+  type updateColumnSchema,
+} from '@gab/shared';
+import {
+  deleteJson,
   describe,
   Failure,
   patchJson,
   postJson,
   useIdempotentAction,
 } from './api';
-import { fillStyle, settingsOf, type Column } from './cells';
+import {
+  fillStyle,
+  formatNumber,
+  PALETTE,
+  paletteColor,
+  settingsOf,
+  type Column,
+} from './cells';
 import { Dialog, Popover } from './dialog';
 import { Form, UserMessage } from './forms';
 import {
+  ArchiveIcon,
+  ArrowDownIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
   CalendarIcon,
   FileIcon,
   HashIcon,
   ListIcon,
+  MoreIcon,
   PaperclipIcon,
+  PencilIcon,
   PlusIcon,
   SearchIcon,
   StatusIcon,
@@ -33,7 +54,8 @@ import {
   TrashIcon,
   UsersIcon,
 } from './icons';
-import { boardKey } from './keys';
+import { boardItemsKey, boardKey } from './keys';
+import { placementAt } from './reorder';
 
 // Managing a board's columns. Every group repeats the table header, so its
 // buttons only say what to open; one panel per board shows it.
@@ -68,13 +90,14 @@ const TYPES: {
     icon: <PaperclipIcon />,
   },
 ];
-// The label colors of the demo board.
+// The names and colors of the demo board's status labels.
+const LABELS = [
+  { name: 'En curso', color: '#fdab3d' },
+  { name: 'Listo', color: '#00c875' },
+  { name: 'Detenido', color: '#df2f4a' },
+];
 const defaultLabels = () =>
-  [
-    { name: 'En curso', color: '#fdab3d' },
-    { name: 'Listo', color: '#00c875' },
-    { name: 'Detenido', color: '#df2f4a' },
-  ].map((label) => ({ id: crypto.randomUUID(), ...label }));
+  LABELS.map((label) => ({ id: crypto.randomUUID(), ...label }));
 type Labels = ReturnType<typeof defaultLabels>;
 
 const plain = (text: string) =>
@@ -105,6 +128,15 @@ function explain(error: unknown, fallback: string) {
 // React Query tells its observers in a timer after a refetch settles. Closing
 // a panel after that timer returns focus once the new header is in the page.
 const rendered = () => new Promise((resolve) => setTimeout(resolve));
+// For a Form, which shows the text of a UserMessage as it is.
+const explained = (fallback: string) => (error: unknown) => {
+  throw new UserMessage(explain(error, fallback));
+};
+const columnPath = (column: Column) =>
+  '/v1/columns/' + encodeURIComponent(column.id);
+type ColumnPatch = z.input<typeof updateColumnSchema>;
+const patchColumn = (column: Column, patch: ColumnPatch) =>
+  patchJson(columnPath(column), patch, columnSchema);
 // One request at a time, with its error in words.
 function useAction() {
   const [busy, setBusy] = useState(false);
@@ -129,22 +161,28 @@ function useAction() {
 }
 function useRefreshColumns(boardId: string) {
   const client = useQueryClient();
-  return async () => {
-    await client.invalidateQueries({
-      queryKey: [...boardKey(boardId), 'columns'],
-    });
+  // `items` when the change affects what tasks show or how they filter.
+  return async ({ items = false } = {}) => {
+    await Promise.all(
+      [
+        [...boardKey(boardId), 'columns'],
+        ...(items ? [boardItemsKey(boardId)] : []),
+      ].map((queryKey) => client.invalidateQueries({ queryKey })),
+    );
     await rendered();
   };
 }
 
+type ColumnDialog = 'rename' | 'entries' | 'format' | 'archive';
 type Panel = {
   // The id and element of the button that opened it.
   id: string;
   opener: HTMLElement;
-} & ({ kind: 'add' } | { kind: 'entries'; column: Column });
+} & ({ kind: 'add' } | { kind: 'menu' | ColumnDialog; column: Column });
 type Tools = {
   openId: string | undefined;
   add: (id: string, event: MouseEvent<HTMLElement>) => void;
+  menu: (id: string, event: MouseEvent<HTMLElement>, column: Column) => void;
 };
 const ToolsContext = createContext<Tools | null>(null);
 // Null when the user cannot change this board's columns.
@@ -169,6 +207,8 @@ export function ColumnTools({
   const tools: Tools = {
     openId: panel?.id,
     add: (id, e) => setPanel({ kind: 'add', id, opener: e.currentTarget }),
+    menu: (id, e, column) =>
+      setPanel({ kind: 'menu', id, opener: e.currentTarget, column }),
   };
   // A panel that finishes late must not replace the one opened after it.
   const replace = (next: Panel | null) =>
@@ -197,15 +237,76 @@ export function ColumnTools({
           }}
         />
       )}
-      {enabled && panel?.kind === 'entries' && (
-        <OptionsDialog
+      {enabled && panel && panel.kind !== 'add' && (
+        <ColumnPanel
+          key={panel.id + panel.kind}
+          kind={panel.kind}
           boardId={boardId}
           column={panel.column}
+          columns={columns}
           opener={panel.opener}
           close={close}
+          onOpen={(kind) => replace({ ...panel, kind })}
         />
       )}
     </ToolsContext>
+  );
+}
+
+function ColumnPanel({
+  kind,
+  columns,
+  onOpen,
+  ...props
+}: PanelProps & {
+  kind: 'menu' | ColumnDialog;
+  columns: Column[];
+  onOpen: (kind: ColumnDialog) => void;
+}) {
+  switch (kind) {
+    case 'menu':
+      return <ColumnMenu {...props} columns={columns} onOpen={onOpen} />;
+    case 'rename':
+      return <RenameDialog {...props} />;
+    case 'entries': {
+      const entries = ENTRIES[props.column.type];
+      return entries && <EntriesDialog {...props} kind={entries} />;
+    }
+    case 'format':
+      return <FormatDialog {...props} />;
+    case 'archive':
+      return <ArchiveDialog {...props} />;
+  }
+}
+
+// A column's header cell content: its title and, for those who can change
+// columns, the button that opens its menu.
+export function ColumnHeader({
+  column,
+  groupName,
+}: {
+  column: Column;
+  groupName: string;
+}) {
+  const tools = useColumnTools();
+  const id = useId();
+  if (!tools) return column.title;
+  return (
+    <span className="column-head">
+      {column.title}
+      <button
+        type="button"
+        className="column-menu-button"
+        aria-label={
+          'Opciones de la columna «' + column.title + '» en «' + groupName + '»'
+        }
+        aria-haspopup="dialog"
+        aria-expanded={tools.openId === id}
+        onClick={(e) => tools.menu(id, e, column)}
+      >
+        <MoreIcon />
+      </button>
+    </span>
   );
 }
 
@@ -311,32 +412,197 @@ function TypePicker({
   );
 }
 
-function OptionsDialog({
-  boardId,
-  column,
-  opener,
-  close,
-}: {
+type PanelProps = {
   boardId: string;
   column: Column;
   opener: HTMLElement;
   close: () => void;
+};
+
+function ColumnMenu({
+  boardId,
+  column,
+  opener,
+  close,
+  columns,
+  onOpen,
+}: PanelProps & {
+  columns: Column[];
+  onOpen: (kind: ColumnDialog) => void;
 }) {
   const refresh = useRefreshColumns(boardId);
-  const [options, setOptions] = useState(
-    () => settingsOf(column, 'dropdown')?.options ?? [],
+  const { busy, error, act } = useAction();
+  const at = columns.findIndex((c) => c.id === column.id);
+  const entries = ENTRIES[column.type];
+  const move = (to: number) =>
+    act('No se pudo mover la columna.', async () => {
+      const placement = placementAt(arrayMove(columns, at, to), to);
+      await patchColumn(column, { placement });
+      await refresh();
+      close();
+    });
+  return (
+    <Popover
+      label={'Columna «' + column.title + '»'}
+      opener={opener}
+      close={close}
+    >
+      <div className="column-menu" aria-busy={busy}>
+        <button type="button" onClick={() => onOpen('rename')}>
+          <PencilIcon />
+          Cambiar nombre
+        </button>
+        {entries && (
+          <button type="button" onClick={() => onOpen('entries')}>
+            <ListIcon />
+            Editar {entries.plural}
+          </button>
+        )}
+        {column.type === 'number' && (
+          <button type="button" onClick={() => onOpen('format')}>
+            <HashIcon />
+            Formato de número
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={at <= 0}
+          onClick={() => void move(at - 1)}
+        >
+          <ArrowLeftIcon />
+          Mover a la izquierda
+        </button>
+        <button
+          type="button"
+          disabled={at < 0 || at === columns.length - 1}
+          onClick={() => void move(at + 1)}
+        >
+          <ArrowRightIcon />
+          Mover a la derecha
+        </button>
+        <button type="button" onClick={() => onOpen('archive')}>
+          <ArchiveIcon />
+          Archivar columna
+        </button>
+        {busy && <p role="status">Moviendo la columna…</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </Popover>
   );
-  const list = useRef<HTMLUListElement>(null);
-  // The row whose name takes focus after the next render.
-  const focusRow = useRef<number>(undefined);
-  useEffect(() => {
-    if (focusRow.current === undefined) return;
-    list.current?.querySelectorAll('input')[focusRow.current]?.focus();
-    focusRow.current = undefined;
-  });
+}
+
+function RenameDialog({ boardId, column, opener, close }: PanelProps) {
+  const refresh = useRefreshColumns(boardId);
   return (
     <Dialog
-      title={'Opciones de «' + column.title + '»'}
+      title={'Cambiar nombre de «' + column.title + '»'}
+      opener={opener}
+      close={close}
+    >
+      <Form
+        keys={['columnTitle']}
+        defaults={{ columnTitle: column.title }}
+        submit="Guardar"
+        onSubmit={async ({ columnTitle }) => {
+          await patchColumn(column, { title: columnTitle }).catch(
+            explained('No se pudo cambiar el nombre de la columna.'),
+          );
+          await refresh();
+          close();
+        }}
+      />
+    </Dialog>
+  );
+}
+
+// What a status label and a dropdown option have in common; only labels
+// carry a color.
+type Entry = { id: string; name: string; color?: string };
+type EntryKind = {
+  noun: string;
+  plural: string;
+  title: string;
+  field: (n: number) => string;
+  // The fewest entries the API accepts.
+  min: number;
+  read: (column: Column) => Entry[];
+  write: (entries: Entry[]) => ColumnPatch['settings'];
+};
+const ENTRIES: Partial<Record<ColumnType, EntryKind>> = {
+  status: {
+    noun: 'etiqueta',
+    plural: 'etiquetas',
+    title: 'Etiquetas',
+    field: (n) => 'Nombre de la etiqueta ' + n,
+    min: 1,
+    read: (column) => settingsOf(column, 'status')?.labels ?? [],
+    write: (labels) => ({ labels }),
+  },
+  dropdown: {
+    noun: 'opción',
+    plural: 'opciones',
+    title: 'Opciones',
+    field: (n) => 'Opción ' + n,
+    min: 0,
+    read: (column) =>
+      (settingsOf(column, 'dropdown')?.options ?? []).map((o) => ({
+        id: o.id,
+        name: o.label,
+      })),
+    write: (options) => ({
+      options: options.map(({ id, name }) => ({ id, label: name })),
+    }),
+  },
+};
+const NEW_COLORS = [...LABELS.map((label) => label.color), ...PALETTE];
+function newEntry(entries: Entry[], colored: boolean): Entry {
+  const id = crypto.randomUUID();
+  if (!colored) return { id, name: '' };
+  const used = new Set(entries.map((e) => e.color?.toLowerCase()));
+  const color = NEW_COLORS.find((c) => !used.has(c)) ?? paletteColor(id);
+  return { id, name: '', color };
+}
+
+function EntriesDialog({
+  boardId,
+  column,
+  opener,
+  close,
+  kind,
+}: PanelProps & { kind: EntryKind }) {
+  const refresh = useRefreshColumns(boardId);
+  const [saved] = useState(() => kind.read(column));
+  const [entries, setEntries] = useState(saved);
+  const removed = saved.filter((s) => !entries.some((e) => e.id === s.id));
+  const editor = useRef<HTMLDivElement>(null);
+  // Rows move and vanish under the focus: the first of these controls that is
+  // there and enabled takes it after the next render.
+  const focusNext = useRef<string[]>([]);
+  useEffect(() => {
+    for (const selector of focusNext.current) {
+      const control = editor.current?.querySelector<HTMLElement>(
+        selector + ':not(:disabled)',
+      );
+      if (control) {
+        control.focus();
+        break;
+      }
+    }
+    focusNext.current = [];
+  });
+  const row = (n: number, control: string) =>
+    'li:nth-child(' + (n + 1) + ') ' + control;
+  const change = (id: string, patch: Partial<Entry>) =>
+    setEntries(entries.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+  const move = (from: number, to: number) => {
+    const [same, other] =
+      to < from ? ['.entry-up', '.entry-down'] : ['.entry-down', '.entry-up'];
+    focusNext.current = [row(to, same), row(to, other)];
+    setEntries(arrayMove(entries, from, to));
+  };
+  return (
+    <Dialog
+      title={kind.title + ' de «' + column.title + '»'}
       opener={opener}
       close={close}
     >
@@ -344,44 +610,75 @@ function OptionsDialog({
         keys={[]}
         submit="Guardar"
         onSubmit={async () => {
-          const named = options.map((o) => ({ ...o, label: o.label.trim() }));
-          if (named.some((o) => !o.label))
-            throw new UserMessage('Escriba el nombre de cada opción.');
-          await patchJson(
-            '/v1/columns/' + encodeURIComponent(column.id),
-            { settings: { options: named } },
-            columnSchema,
-          ).catch((e: unknown) => {
+          const named = entries.map((e) => ({ ...e, name: e.name.trim() }));
+          if (named.some((e) => !e.name))
             throw new UserMessage(
-              explain(e, 'No se pudieron guardar las opciones.'),
+              'Escriba el nombre de cada ' + kind.noun + '.',
             );
-          });
-          await refresh();
+          await patchColumn(column, { settings: kind.write(named) }).catch(
+            explained('No se pudieron guardar las ' + kind.plural + '.'),
+          );
+          await refresh({ items: true });
           close();
         }}
       >
-        <div>
-          <ul ref={list} className="entries">
-            {options.map((option, n) => (
-              <li key={option.id}>
+        <div ref={editor}>
+          <ul className="entries">
+            {entries.map((entry, n) => (
+              <li key={entry.id}>
                 <input
-                  aria-label={'Opción ' + (n + 1)}
+                  className="entry-name"
+                  aria-label={kind.field(n + 1)}
                   maxLength={255}
-                  value={option.label}
-                  onChange={(e) =>
-                    setOptions(
-                      options.map((o) =>
-                        o === option ? { ...o, label: e.target.value } : o,
-                      ),
-                    )
-                  }
+                  style={fillStyle(entry.color)}
+                  value={entry.name}
+                  onChange={(e) => change(entry.id, { name: e.target.value })}
                 />
+                {entry.color !== undefined && (
+                  <input
+                    type="color"
+                    aria-label={'Color de la etiqueta ' + (n + 1)}
+                    // The control only takes #rrggbb; other stored notations
+                    // stay as they are until a color is chosen.
+                    value={
+                      /^#[0-9a-f]{6}$/i.test(entry.color)
+                        ? entry.color
+                        : '#000000'
+                    }
+                    onChange={(e) =>
+                      change(entry.id, { color: e.target.value })
+                    }
+                  />
+                )}
                 <button
                   type="button"
-                  aria-label={'Quitar opción ' + (n + 1)}
+                  className="entry-up"
+                  aria-label={'Subir ' + kind.noun + ' ' + (n + 1)}
+                  disabled={n === 0}
+                  onClick={() => move(n, n - 1)}
+                >
+                  <ArrowUpIcon />
+                </button>
+                <button
+                  type="button"
+                  className="entry-down"
+                  aria-label={'Bajar ' + kind.noun + ' ' + (n + 1)}
+                  disabled={n === entries.length - 1}
+                  onClick={() => move(n, n + 1)}
+                >
+                  <ArrowDownIcon />
+                </button>
+                <button
+                  type="button"
+                  aria-label={'Quitar ' + kind.noun + ' ' + (n + 1)}
+                  disabled={entries.length <= kind.min}
                   onClick={() => {
-                    focusRow.current = Math.max(0, n - 1);
-                    setOptions(options.filter((o) => o !== option));
+                    focusNext.current = [
+                      row(n, '.entry-name'),
+                      row(n - 1, '.entry-name'),
+                      '.entry-add',
+                    ];
+                    setEntries(entries.filter((e) => e.id !== entry.id));
                   }}
                 >
                   <TrashIcon />
@@ -391,17 +688,132 @@ function OptionsDialog({
           </ul>
           <button
             type="button"
-            className="secondary"
+            className="secondary entry-add"
+            data-initial-focus
             onClick={() => {
-              focusRow.current = options.length;
-              setOptions([...options, { id: crypto.randomUUID(), label: '' }]);
+              focusNext.current = [row(entries.length, '.entry-name')];
+              setEntries([
+                ...entries,
+                newEntry(entries, column.type === 'status'),
+              ]);
             }}
           >
             <PlusIcon />
-            Agregar opción
+            Agregar {kind.noun}
           </button>
+          {entries.length <= kind.min && kind.min > 0 && (
+            <small>Debe quedar al menos una {kind.noun}.</small>
+          )}
+          {/* Always in the page, so the warning is announced when it fills. */}
+          <p role="status" className="entries-warning">
+            {removed.length > 0 &&
+              'Al guardar, las tareas que usan ' +
+                removed.map((e) => '«' + e.name + '»').join(', ') +
+                ' dejarán de mostrar ese valor.'}
+          </p>
         </div>
       </Form>
+    </Dialog>
+  );
+}
+
+const DECIMALS = [0, 1, 2, 3, 4, 5, 6];
+const SAMPLE = 12345.5;
+function FormatDialog({ boardId, column, opener, close }: PanelProps) {
+  const refresh = useRefreshColumns(boardId);
+  const [saved] = useState(() => settingsOf(column, 'number'));
+  const [decimals, setDecimals] = useState(String(saved?.decimals ?? ''));
+  const [unit, setUnit] = useState(saved?.unit ?? '');
+  const ids = { decimals: useId(), unit: useId() };
+  const settings = {
+    ...(decimals && { decimals: Number(decimals) }),
+    ...(unit.trim() && { unit: unit.trim() }),
+  };
+  return (
+    <Dialog
+      title={'Formato de «' + column.title + '»'}
+      opener={opener}
+      close={close}
+    >
+      <Form
+        keys={[]}
+        submit="Guardar"
+        onSubmit={async () => {
+          await patchColumn(column, { settings }).catch(
+            explained('No se pudo guardar el formato.'),
+          );
+          await refresh();
+          close();
+        }}
+      >
+        <div>
+          <label htmlFor={ids.decimals}>Decimales</label>
+          <select
+            id={ids.decimals}
+            value={decimals}
+            onChange={(e) => setDecimals(e.target.value)}
+          >
+            <option value="">Los que tenga cada número</option>
+            {DECIMALS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={ids.unit}>Unidad</label>
+          <input
+            id={ids.unit}
+            maxLength={50}
+            aria-describedby={ids.unit + '-help'}
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+          />
+          <small id={ids.unit + '-help'}>
+            Opcional. Se muestra después del número, por ejemplo: MXN, kg, %.
+          </small>
+        </div>
+        <p>Ejemplo: {formatNumber(SAMPLE, settings)}</p>
+      </Form>
+    </Dialog>
+  );
+}
+
+function ArchiveDialog({ boardId, column, opener, close }: PanelProps) {
+  const refresh = useRefreshColumns(boardId);
+  // Archiving removes the opener: the "+" of the same header stays. Looked up
+  // while the opener is still in that header.
+  const [fallback] = useState(
+    () =>
+      opener.closest('tr')?.querySelector<HTMLElement>('.column-add button') ??
+      null,
+  );
+  return (
+    <Dialog
+      title={'Archivar la columna «' + column.title + '»'}
+      opener={opener}
+      fallback={fallback}
+      close={close}
+    >
+      <p>
+        La columna y lo que las tareas tienen en ella dejarán de verse en el
+        tablero. Una columna archivada no se puede recuperar desde esta
+        aplicación.
+      </p>
+      <Form
+        keys={[]}
+        submit="Archivar columna"
+        onSubmit={async () => {
+          await deleteJson(columnPath(column)).catch(
+            explained('No se pudo archivar la columna.'),
+          );
+          // Tasks filtered by this column are refused now; the board offers
+          // to clear the filters.
+          await refresh({ items: true });
+          close();
+        }}
+      />
     </Dialog>
   );
 }

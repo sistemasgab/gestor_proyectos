@@ -58,14 +58,20 @@ export function Dialog({
   close: () => void;
   children: ReactNode;
 }) {
-  // Without fields to fill in, focus starts on "Cancelar".
-  const modal = useModal(opener, close, 'input, select, [data-cancel]');
+  // Without fields to fill in, focus starts on a control that asks for it, or
+  // on "Cancelar".
+  const modal = useModal(opener, close, 'input, select, [data-initial-focus]');
   const id = useId();
   return createPortal(
     <dialog {...modal} className="modal" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       {children}
-      <button type="button" className="secondary" data-cancel onClick={close}>
+      <button
+        type="button"
+        className="secondary"
+        data-initial-focus
+        onClick={close}
+      >
         Cancelar
       </button>
     </dialog>,
