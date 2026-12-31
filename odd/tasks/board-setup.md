@@ -53,6 +53,8 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 - 2026-12-31: T2a done in `533543f`, T2b in `4bd196b`. RED: 20 of 20 tests in `columns.test.tsx` failed before T2a, and the 20 added for T2b failed before T2b. GREEN: 40 of 40; final full web run 268 of 268; typecheck, lint (one known warning), build and `format:check` passed. About 2,200 added lines (840 of them tests), over the forecast: the picker, five dialogs and their styles. Decisions: the picker and the menu are modal dialogs next to their button, so no scrolling table clips them; archiving uses `DELETE`, which is safe to repeat; a removed label in a filter reads "Valor no disponible".
 - 2026-12-31: T2 gaps. Browser check by the parent pending (light, dark, narrow viewport, popover position). `notifications.test.tsx` > "toggles an entry between read and unread" fails at random, also before T2 and when its file runs alone; not fixed here. Saving labels or options sends the whole list, so the last of two simultaneous owners wins. A task whose only status was a removed label keeps the old id in the API until someone picks a new value, so "está vacío" does not match it.
 
+- 2026-12-31: T2 parent check in Chromium against the local API (light, dark, 375 px): all eight types added to an empty group, dropdown options, label removal warning, move, archive and focus return; order kept after a reload, no console errors, no page overflow. The test board was archived. Open: the task name column scrolls out of view on wide boards; `notifications.test.tsx` "toggles an entry between read and unread" is flaky (cause not confirmed).
+
 ## Next step
 
 T2 browser check and review, then T3.
