@@ -158,6 +158,12 @@ export const MoonIcon = () => (
     <path d="M13.25 9.6A5.5 5.5 0 0 1 6.4 2.75a5.5 5.5 0 1 0 6.85 6.85Z" />
   </Icon>
 );
+export const BellIcon = () => (
+  <Icon>
+    <path d="M4 6.5a4 4 0 0 1 8 0c0 3 1.25 4.5 1.75 5H2.25C2.75 11 4 9.5 4 6.5Z" />
+    <path d="M6.5 13.75a1.6 1.6 0 0 0 3 0" />
+  </Icon>
+);
 export const ArrowLeftIcon = () => (
   <Icon>
     <path d="M13 8H3M7 4 3 8l4 4" />
