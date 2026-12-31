@@ -55,6 +55,9 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 
 - 2026-12-31: T2 parent check in Chromium against the local API (light, dark, 375 px): all eight types added to an empty group, dropdown options, label removal warning, move, archive and focus return; order kept after a reload, no console errors, no page overflow. The test board was archived. Open: the task name column scrolls out of view on wide boards; `notifications.test.tsx` "toggles an entry between read and unread" is flaky (cause not confirmed).
 
+- 2026-12-31: T2 native review (medium, base T1): granted, one reliability lens, approved and acknowledged (lineage `review-f6d1d40a82720c92`). Advisory, open: no test for a request that finishes after another panel opened; the popover does not follow a scroll of the table while open; focus return waits one timer tick.
+- 2026-12-31: flaky "toggles an entry between read and unread" explained and fixed: with `pnpm dev` running, unhandled test requests reached it and its 401 ended the next test's session. `onUnhandledFrame: 'error'` in `test/support.tsx`: 3/15 failures before, 0/45 after; web 268/268 four times with the dev server up.
+
 ## Next step
 
-T2 browser check and review, then T3.
+T3 (share, including adding people to a workspace) after the T2 PR.
