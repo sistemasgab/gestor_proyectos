@@ -2,12 +2,14 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { workspaceBoardsQuery, workspacesQuery } from './boards';
+import { useCreateBoard, useCreateWorkspace } from './create-board';
 import { Form } from './forms';
 import {
   ChevronDownIcon,
   HomeIcon,
   MenuIcon,
   MoonIcon,
+  PlusIcon,
   UsersIcon,
 } from './icons';
 import { NotificationBell } from './notifications';
@@ -56,14 +58,27 @@ function WorkspaceBoards({
 }) {
   const heading = useId();
   const boards = useQuery(workspaceBoardsQuery(id));
+  const create = useCreateBoard({ id, name }, onNavigate);
+  const createLabel = 'Crear tablero en ' + name;
   return (
     <div className="sidebar-workspace">
-      <p className="workspace-name">
-        <span className="workspace-mark" aria-hidden="true">
-          {initials(name).charAt(0)}
-        </span>
-        <span className="nav-label">{name}</span>
-      </p>
+      <div className="workspace-row">
+        <p className="workspace-name">
+          <span className="workspace-mark" aria-hidden="true">
+            {initials(name).charAt(0)}
+          </span>
+          <span className="nav-label">{name}</span>
+        </p>
+        <button
+          type="button"
+          className="workspace-add"
+          aria-label={createLabel}
+          title={createLabel}
+          onClick={create.open}
+        >
+          <PlusIcon />
+        </button>
+      </div>
       <p className="sidebar-heading" id={heading}>
         Tableros
       </p>
@@ -86,12 +101,15 @@ function WorkspaceBoards({
                   style={{ background: swatch(board.id) }}
                   aria-hidden="true"
                 />
-                <span className="nav-label">{board.name}</span>
+                <span className="nav-label" title={board.name}>
+                  {board.name}
+                </span>
               </Link>
             </li>
           ))}
         </ul>
       )}
+      {create.dialog}
     </div>
   );
 }
@@ -108,6 +126,7 @@ function Sidebar({
   onNavigate: () => void;
 }) {
   const workspaces = useQuery(workspacesQuery);
+  const create = useCreateWorkspace();
   return (
     <nav
       id={id}
@@ -147,6 +166,13 @@ function Sidebar({
           />
         ))
       )}
+      {admin && (
+        <button type="button" className="sidebar-create" onClick={create.open}>
+          <PlusIcon />
+          Crear espacio de trabajo
+        </button>
+      )}
+      {create.dialog}
     </nav>
   );
 }

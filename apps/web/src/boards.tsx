@@ -41,6 +41,7 @@ import {
   useIdempotentAction,
 } from './api';
 import { CellValue, paletteColor, type Column } from './cells';
+import { useCreateBoard, useCreateWorkspace } from './create-board';
 import { EditableCell, type Item } from './editors';
 import { Form, UserMessage } from './forms';
 import { FilterBar, type BoardSearch } from './filters';
@@ -83,8 +84,9 @@ export const workspaceBoardsQuery = (workspaceId: string) =>
       active(await getAllPages('/v1/boards', boardSchema, { workspaceId })),
   });
 
-export function Projects() {
+export function Projects({ admin }: { admin: boolean }) {
   const workspaces = useQuery(workspacesQuery);
+  const create = useCreateWorkspace();
   return (
     <section className="projects">
       <h2>Mis proyectos</h2>
@@ -93,27 +95,67 @@ export function Projects() {
       ) : workspaces.isError ? (
         <LoadError error={workspaces.error} what="sus proyectos" />
       ) : workspaces.data.length === 0 ? (
-        <p className="empty-note">Aún no tiene proyectos asignados.</p>
+        <div className="empty-note">
+          {admin ? (
+            <>
+              <p>
+                Aún no hay espacios de trabajo. Cree el primero para organizar
+                sus tableros.
+              </p>
+              <button type="button" onClick={create.open}>
+                <PlusIcon />
+                Crear espacio de trabajo
+              </button>
+            </>
+          ) : (
+            <>
+              <p>Aún no tiene proyectos asignados.</p>
+              <p>
+                Un administrador debe agregar su cuenta a un espacio de trabajo.
+              </p>
+            </>
+          )}
+        </div>
       ) : (
         workspaces.data.map((w) => (
           <Workspace key={w.id} id={w.id} name={w.name} />
         ))
       )}
+      {create.dialog}
     </section>
   );
 }
 function Workspace({ id, name }: { id: string; name: string }) {
   const heading = useId();
   const boards = useQuery(workspaceBoardsQuery(id));
+  const create = useCreateBoard({ id, name });
+  const createButton = (
+    <button
+      type="button"
+      className="secondary"
+      aria-label={'Crear tablero en ' + name}
+      onClick={create.open}
+    >
+      <PlusIcon />
+      Crear tablero
+    </button>
+  );
+  const empty = boards.data?.length === 0;
   return (
     <section aria-labelledby={heading}>
-      <h3 id={heading}>{name}</h3>
+      <div className="workspace-head">
+        <h3 id={heading}>{name}</h3>
+        {!empty && createButton}
+      </div>
       {boards.isPending ? (
         <Loading />
       ) : boards.isError ? (
         <LoadError error={boards.error} what="los tableros" />
-      ) : boards.data.length === 0 ? (
-        <p className="empty-note">Este espacio de trabajo no tiene tableros.</p>
+      ) : empty ? (
+        <div className="empty-note">
+          <p>Este espacio de trabajo no tiene tableros.</p>
+          {createButton}
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="data-table" aria-labelledby={heading}>
@@ -148,6 +190,7 @@ function Workspace({ id, name }: { id: string; name: string }) {
           </table>
         </div>
       )}
+      {create.dialog}
     </section>
   );
 }

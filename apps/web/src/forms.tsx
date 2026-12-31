@@ -9,15 +9,41 @@ import {
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { emailSchema, MIN_PASSWORD_LENGTH, passwordSchema } from '@gab/shared';
+import {
+  createBoardSchema,
+  createWorkspaceSchema,
+  emailSchema,
+  MIN_PASSWORD_LENGTH,
+  passwordSchema,
+} from '@gab/shared';
 import { Input } from './components/ui/input';
 import { auth, describe, Failure, unwrap } from './api';
 
 const title = z.string().trim().min(1).max(255);
+const boardFields = createBoardSchema.shape;
+const boardDescription = boardFields.description.unwrap().unwrap();
 export const fields = {
   taskName: { label: 'Nueva tarea', schema: title, maxLength: 255 },
   groupName: { label: 'Nuevo grupo', schema: title, maxLength: 255 },
   itemName: { label: 'Nombre de la tarea', schema: title, maxLength: 255 },
+  boardName: {
+    label: 'Nombre del tablero',
+    schema: boardFields.name,
+    maxLength: boardFields.name.maxLength ?? undefined,
+  },
+  description: {
+    label: 'Descripción',
+    schema: boardDescription.trim(),
+    required: false,
+    multiline: true,
+    maxLength: boardDescription.maxLength ?? undefined,
+    hint: 'Opcional.',
+  },
+  workspaceName: {
+    label: 'Nombre del espacio de trabajo',
+    schema: createWorkspaceSchema.shape.name,
+    maxLength: createWorkspaceSchema.shape.name.maxLength ?? undefined,
+  },
   name: {
     label: 'Nombre',
     schema: z.string().trim().min(1),
@@ -87,6 +113,7 @@ export function Form<K extends Key>({
   clearOnSuccess = false,
   defaults,
   icon,
+  children,
 }: {
   keys: K[];
   submit: string;
@@ -95,6 +122,9 @@ export function Form<K extends Key>({
   onSubmit: (values: Record<K, string>) => Promise<void>;
   clearOnSuccess?: boolean;
   defaults?: Partial<Record<K, string>>;
+  // Controls beyond the text fields, between them and the submit button; the
+  // caller owns their state.
+  children?: ReactNode;
 }) {
   const id = useId();
   const schema = z
@@ -112,33 +142,48 @@ export function Form<K extends Key>({
     defaultValues: defaults,
   });
   const [error, setError] = useState('');
+  const send = handleSubmit(async (values) => {
+    setError('');
+    try {
+      await onSubmit(values as Record<K, string>);
+      if (clearOnSuccess) reset();
+    } catch (e) {
+      setError(
+        e instanceof UserMessage
+          ? e.message
+          : describe(e, 'No se pudo completar la solicitud.'),
+      );
+    }
+  });
+  // A second submit can arrive before the disabled button renders.
+  const busy = useRef(false);
   return (
     <form
       noValidate
-      onSubmit={handleSubmit(async (values) => {
-        setError('');
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy.current) return;
+        busy.current = true;
         try {
-          await onSubmit(values as Record<K, string>);
-          if (clearOnSuccess) reset();
-        } catch (e) {
-          setError(
-            e instanceof UserMessage
-              ? e.message
-              : describe(e, 'No se pudo completar la solicitud.'),
-          );
+          await send(event);
+        } finally {
+          busy.current = false;
         }
-      })}
+      }}
     >
       {keys.map((key) => {
         const {
           label,
           schema: _,
           hint,
+          multiline,
+          required = true,
           ...props
         } = fields[key] as {
           label: string;
           schema: z.ZodType;
           hint?: string;
+          multiline?: boolean;
         } & ComponentProps<'input'>;
         void _;
         const msg = errors[key]
@@ -148,25 +193,31 @@ export function Form<K extends Key>({
               ? 'Introduzca seis dígitos.'
               : (hint ?? 'Revise el campo «' + label + '».')
           : hint;
+        const control = {
+          ...register(key),
+          required,
+          maxLength: props.maxLength,
+          // Read-only rather than disabled keeps focus and the value
+          // announced while a submit is in flight, and prevents typing
+          // that a reset on success would discard.
+          readOnly: isSubmitting,
+          id: id + key,
+          'aria-invalid': !!errors[key],
+          'aria-describedby': msg ? id + key + '-help' : undefined,
+        };
         return (
           <div key={key}>
             <label htmlFor={id + key}>{label}</label>
-            <Input
-              {...props}
-              {...register(key)}
-              required
-              // Read-only rather than disabled keeps focus and the value
-              // announced while a submit is in flight, and prevents typing
-              // that a reset on success would discard.
-              readOnly={isSubmitting}
-              id={id + key}
-              aria-invalid={!!errors[key]}
-              aria-describedby={msg ? id + key + '-help' : undefined}
-            />
+            {multiline ? (
+              <textarea rows={3} {...control} />
+            ) : (
+              <Input {...props} {...control} />
+            )}
             {msg && <small id={id + key + '-help'}>{msg}</small>}
           </div>
         );
       })}
+      {children}
       {error && <Notice>{error}</Notice>}
       <button disabled={isSubmitting}>
         {icon}
