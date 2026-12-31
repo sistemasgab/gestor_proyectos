@@ -27,7 +27,9 @@ Out: Kanban, calendar, "Mi trabajo", global search, sidebar board search, templa
 ## Tasks
 
 - [x] T1 Create workspaces and boards: sidebar and home entry points, dialogs, open the new board with a first group.
-- [ ] T2 Columns: type picker, create, rename, edit labels, reorder and archive.
+- [ ] T2 Columns. One PR, stacked on T1.
+  - [ ] T2a Type picker from a "+" at the end of the table header, visible in empty groups too; one click adds the column with a usable default title and settings.
+  - [ ] T2b Column menu: rename, edit status labels and dropdown options, number format, move left or right, archive.
 - [ ] T3 Share: members dialog, add people, change roles, remove access. Includes adding people to a workspace: found in T1, no screen does it, and without it a new user or a non-member admin cannot be added to a board or create one.
 - [ ] T4 Rename and archive boards and groups; edit the board description and visibility.
 
@@ -46,6 +48,8 @@ Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 a
 
 - 2026-12-31: T1 native review (medium, base `origin/main`): granted, one reliability lens, approved and acknowledged (lineage `review-316e361711d68aac`). Two warnings: key rotation after a successful create has no test (checked in `api.ts:177`: it does rotate); focus falls to the body when the empty-state button that opened the dialog disappears (minor, open).
 
+- 2026-12-31: T2 started. Route: delegated direct (table header, dialogs, styles and tests). The user confirmed the plan order after hitting the non-member message as a system administrator; adding people to a workspace stays in T3.
+
 ## Next step
 
-T2 (columns), on a new branch stacked on T1.
+T2 on `feat/board-setup-columns`.
