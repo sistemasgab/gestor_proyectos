@@ -42,3 +42,21 @@ Use `127.0.0.1`, not `localhost`: on WSL `localhost` may reach a different serve
 - `pnpm lint` and `pnpm typecheck` check the workspace.
 - `pnpm format` formats files; `pnpm format:check` checks without writing.
 - `pnpm dev`, `pnpm build`, and `pnpm test` run matching package scripts as applications are added.
+
+## E2E
+
+Playwright specs in `e2e/` drive the real web app and API against the local services; they are local-only and not part of CI. They cover the main board flow (sign in with the seed admin, open "Departamento de sistemas", create a task, set status, assign the member, comment, attach a file, then the member opens the notification) and password recovery through Mailpit.
+
+```sh
+pnpm infra:up                                         # Postgres, Mailpit, SeaweedFS
+pnpm --filter @gab/db db:deploy                       # with DIRECT_URL set (see apps/api/README.md)
+pnpm --filter @gab/e2e exec playwright install chromium
+pnpm e2e                                              # = pnpm --filter @gab/e2e e2e
+```
+
+- Prerequisite: a working `apps/api/.env` (see `apps/api/README.md`).
+- Each run first executes the idempotent `pnpm --filter @gab/api seed:demo`.
+- Playwright reuses an API on `127.0.0.1:4000` and a web server on `127.0.0.1:5173` when they are running; otherwise it starts both (the API with a raised sign-in rate limit) and stops them afterwards.
+- Task, comment and file names are unique per run, so leftover data never breaks a run.
+- On Linux or WSL (Ubuntu), Chromium may need system libraries once: `sudo apt-get update && sudo apt-get install -y libnss3 libnspr4`. (`sudo pnpm …` fails because sudo's `PATH` does not include a user-level pnpm.)
+- Failures keep a trace under `e2e/test-results/`; open it with `pnpm --filter @gab/e2e exec playwright show-trace <trace.zip>`.
