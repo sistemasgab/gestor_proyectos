@@ -1,0 +1,46 @@
+# Board setup from the web
+
+Mirror: Engram topic `odd/board-setup/tasks`. This file is the source of truth.
+
+## Objective
+
+A user can set up a working board from zero in the web app, with no script and no help.
+
+## Problem and why
+
+The API can already create workspaces, boards, columns and members, but the web app has no screens for it: "Departamento de sistemas" exists only because a seed loads it. On 2026-12-31 the user put the demo deployment on hold until this gap is closed.
+
+## Scope
+
+In: web screens over the existing API, in the order the user accepted (T1 to T4). Design references: `docs/design/ui-redesign/board-empty.png`, `home.png`, and the Pencil screen `Tablero · Compartir`.
+
+Out: Kanban, calendar, "Mi trabajo", global search, sidebar board search, templates, demo deployment (paused; `db:deploy:demo` is in PR #21).
+
+## Constraints
+
+- No API, schema or shared contract changes unless a task proves one is needed; stop and report instead.
+- The API stays the only permission authority; the web hides or explains what it would refuse.
+- Creates send an `Idempotency-Key` through the existing helpers.
+- Code and comments in English; UI copy in neutral Spanish ("usted"). `127.0.0.1`, never `localhost`.
+- Existing tokens and dialog styles, light and dark. No new dependencies.
+
+## Tasks
+
+- [ ] T1 Create workspaces and boards: sidebar and home entry points, dialogs, open the new board with a first group.
+- [ ] T2 Columns: type picker, create, rename, edit labels, reorder and archive.
+- [ ] T3 Share: members dialog, add people, change roles, remove access.
+- [ ] T4 Rename and archive boards and groups; edit the board description and visibility.
+
+Checks per task: RTL + MSW tests written first, full web suite, typecheck, lint, format and build. A browser check belongs to the human.
+
+## Delivery
+
+Strategy: `auto-chain`, stacked to main, one PR per task. Forecast: 400 to 700 authored lines per task.
+
+## Progress
+
+- 2026-12-31: plan created. T1 route: delegated direct (2+ non-trivial files).
+
+## Next step
+
+T1 on `feat/board-setup-create`.
